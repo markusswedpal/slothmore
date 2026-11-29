@@ -107,7 +107,9 @@ class CompactPageTests(unittest.TestCase):
     def test_css_style(self):
         css = (server.STATIC / "compact.css").read_text()
         self.assertIn("JetBrains Mono", css)
-        self.assertIn("#0B1016", css)
+        self.assertIn("#0B0B0C", css)
+        self.assertIn("--run:#3DDC84", css)
+        self.assertNotRegex(css, r"font-style\s*:\s*(italic|oblique)")
         self.assertIn("max-height:600px", css)
         self.assertIn(".qp-empty", css)
         self.assertIn(".qb.full", css)
@@ -153,3 +155,33 @@ class StopAllMineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NordicThemeTests(unittest.TestCase):
+    """Redesign guard rails: no italics anywhere, monochrome in-app icons, green only marks running items."""
+
+    def test_no_italic_anywhere(self):
+        for f in sorted(server.STATIC.rglob("*")):
+            if f.suffix in (".css", ".html", ".js"):
+                text = f.read_text()
+                self.assertNotRegex(text, r"font-style\s*:\s*(italic|oblique)", f.name)
+                self.assertNotRegex(text, r"<(em|i)[\s>]", f.name)
+        self.assertFalse(list((server.STATIC / "fonts").glob("*Italic*")))
+
+    def test_running_is_green(self):
+        css = (server.STATIC / "app.css").read_text()
+        self.assertIn("--run:#3DDC84", css)
+        self.assertIn(".card.running .title h3{color:var(--run)}", css)
+        self.assertIn(".status.run{color:var(--run)", css)
+        self.assertIn('(it.running ? " running" : "")', (server.STATIC / "app.js").read_text())
+        self.assertIn('class="row running', (server.STATIC / "compact.js").read_text())
+
+    def test_icons_are_monochrome(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow not installed")
+        for f in sorted((server.STATIC / "icons").glob("*.png")):
+            im = Image.open(f).convert("RGBA")
+            chroma = max((max(p[:3]) - min(p[:3])) for p in im.getdata() if p[3])
+            self.assertEqual(chroma, 0, f.name)
