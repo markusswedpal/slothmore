@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.6 (2026-11-29)
+
+### Changed
+- **Dark Scandinavian look.** The dashboard and the menu bar quick panel use a near-black background (#0B0B0C) with flat, slightly raised surfaces and thin dividers. Primary text is white and secondary text is grey. The cyan accents, glows, gradients, background grid and blur are gone; primary buttons are white with black text, and other buttons are quiet outlines.
+- **Green means running.** Green (#3DDC84) is used only for things that are running: the name and status on a running card (which also gets a faint green border), names in **Running now**, the dots, running rows in the quick panel and the terminal's running state.
+- **Calmer quick panel.** Taller rows with thin dividers, small grey section labels, a filled green dot for running and a grey ring for stopped, names aligned under each other, action buttons the same size and lined up on the right, and a footer that fits the 420 px panel.
+- **One sans font.** Interface text uses the system font (SF Pro on macOS, Inter or another sans elsewhere) with fewer weights. JetBrains Mono is kept for paths, commands, ports and the terminal.
+- **No italics.** Hints, status lines and descriptions are upright, the italic font file is removed, and `*emphasis*` in READMEs is shown upright.
+- **Black-and-white icons.** The sloth mark, app icons and favicons inside the app are pure greyscale on #0B0B0C. The menu bar icon stays a template image, so macOS tints it for light and dark menu bars. The "server not running" screen in the quick panel uses the same colours.
+
+### Added
+- **Collapsible cards.** Each card has a chevron (or click the header) to fold it into one row: the folder icon, the name (green when running), its status and one button: **Stop** when running, **Install and run** when dependencies are missing, otherwise **Start** or **Run**. Expanded cards are unchanged.
+- **Collapsible folders.** Each watched folder and **Pinned** can be folded into a single bar showing the number of projects and how many are running.
+- **Collapse all / Expand all** next to the type filters. Collapse all folds the cards shown; Expand all opens every card and folder.
+- What you fold is remembered in the browser across reloads. New cards start expanded. The toggles are buttons with `aria-expanded`, and the short animation is skipped when the system asks for reduced motion.
+
 ## 0.2.5 (2026-11-27)
 
 ### Added

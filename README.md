@@ -361,7 +361,7 @@ Settings, presets, groups and notification choices live in `~/.slothmore/config.
 
 ## Typography
 
-The dashboard is set entirely in **JetBrains Mono** (bundled, SIL Open Font License 1.1). Headings use ExtraBold or Bold with tighter tracking, card titles use SemiBold, buttons and other UI use Medium, hints and descriptive text use Light italic, labels are uppercase with wider tracking, and paths, commands and the terminal use Regular. Ligatures and a slashed zero are on in the terminal and other code, and off in the UI. The variable roman and italic files cover weights 100–800. Notes and the license live in `static/fonts/`. The optional macOS menu bar helper keeps the system UI font.
+The dashboard uses a near-black Nordic theme: white text, grey for secondary text, thin dividers, and green only for projects that are running. Interface text uses the system font (SF Pro on macOS, Inter or another clean sans elsewhere) with restrained weights and no italics. Paths, commands, ports and the terminal use **JetBrains Mono** (bundled, SIL Open Font License 1.1) with ligatures and a slashed zero. All icons inside the app are black and white, and the menu bar icon is a template image that macOS tints for light and dark menu bars. Notes and the font license live in `static/fonts/`.
 
 
 ## Security
