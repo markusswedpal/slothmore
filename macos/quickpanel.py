@@ -185,10 +185,11 @@ def hotkey_matches(hotkey, flags, keycode):
 
 def offline_html():
     """Shown in the panel when the server can't be reached (loaded as a string, not from the server)."""
-    return ("<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:#0B1016;color:#E8EEF5;"
-            "font:13px/1.45 ui-monospace,Menlo,monospace}div{padding:22px 20px}b{color:#3EE0D4}"
-            "button{font:inherit;margin:14px 8px 0 0;height:30px;padding:0 12px;border-radius:8px;border:1px solid #3EE0D4;"
-            "background:#3EE0D4;color:#042321;cursor:pointer}button.g{background:transparent;color:#E8EEF5;border-color:#2a3a44}</style>"
+    return ("<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:#0B0B0C;color:#FFFFFF;"
+            "font:13px/1.5 -apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-style:normal}"
+            "div{padding:22px 20px}b{color:#FFFFFF;font-weight:500}"
+            "button{font:inherit;font-weight:500;margin:14px 6px 0 0;height:28px;padding:0 12px;border-radius:6px;border:1px solid #FFFFFF;"
+            "background:#FFFFFF;color:#0B0B0C;cursor:pointer}button.g{background:transparent;color:#E4E4E7;border-color:rgba(255,255,255,.13)}</style>"
             "<div><b>Slothmore isn't running.</b><br>Start the dashboard server to use the quick panel."
             "<br><button id=s>Start Slothmore</button><button class=g id=r>Retry</button><button class=g id=q>Quit</button></div>"
             "<script>const p=(a)=>window.webkit.messageHandlers.slothmore.postMessage({action:a});"
