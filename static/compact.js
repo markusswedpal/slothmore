@@ -157,7 +157,7 @@ function rowHtml(r, idx) {
   const a = (act, label, cls, title) => '<button type="button" class="qb ' + (cls || "") + '" data-act="' + act + '" data-i="' + idx + '"' + (title ? ' title="' + esc(title) + '"' : "") + ">" + label + "</button>";
   if (r.kind === "run") {
     const i = r.it, sub = [i.compose ? "Docker" : "", i.url ? host(i.url) : (i.port ? ":" + i.port : ""), i.started_at ? "up " + ago(i.started_at).replace(" ago", "") : "", i.prompt ? "waiting for input" : ""].filter(Boolean).join(" · ");
-    return '<div class="row' + sel + '" role="option" data-i="' + idx + '"><span class="dot on"></span><span class="r-main"><span class="r-name">' + esc(i.name) + '</span><span class="r-sub">' + esc(sub || i.run_cmd || "") + '</span></span><span class="r-acts">' +
+    return '<div class="row running' + sel + '" role="option" data-i="' + idx + '"><span class="dot on"></span><span class="r-main"><span class="r-name">' + esc(i.name) + '</span><span class="r-sub">' + esc(sub || i.run_cmd || "") + '</span></span><span class="r-acts">' +
       (i.url ? a("open", ICON_OPEN, "", "Open " + i.url) : "") + a("restart", "↻", "", "Restart") + a("stop", "Stop", "danger") + "</span></div>";
   }
   if (r.kind === "proj") {

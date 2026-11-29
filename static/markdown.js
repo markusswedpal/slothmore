@@ -125,11 +125,11 @@
           continue;
         }
       }
-      // em * * or _ _ (not mid-word for _)
+      // emphasis * * or _ _ (not mid-word for _): rendered upright (no italic anywhere in the app)
       if (c === "*" || (c === "_" && (i === 0 || /\s/.test(s.charAt(i - 1))))) {
         var j = next(c, i + 1);
         if (j !== -1 && j > i + 1) {
-          out += "<em>" + inline(s.slice(i + 1, j), opts, depth + 1) + "</em>";
+          out += '<span class="md-em">' + inline(s.slice(i + 1, j), opts, depth + 1) + "</span>";
           i = j + 1;
           continue;
         }

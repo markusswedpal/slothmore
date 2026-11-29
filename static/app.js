@@ -264,7 +264,70 @@ function composeMeta(it) {
   return '<div class="compose-meta" title="' + esc(c.file || "compose file") + '">' + parts.join(" · ") + "</div>";
 }
 
+// ------------------------------------------------------------------ collapse / expand
+// Cards and watched-folder sections can be folded. State lives in localStorage so it survives reloads;
+// anything not listed is expanded (the default, so new cards show in full).
+const FOLD_KEY = "slothmore.collapsed";
+const FOLD = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem(FOLD_KEY) || "{}");
+    return { cards: (v && typeof v.cards === "object" && v.cards) || {}, folders: (v && typeof v.folders === "object" && v.folders) || {} };
+  } catch (_) { return { cards: {}, folders: {} }; }
+})();
+let foldFlash = null;   // id or folder key that was just toggled, for the one-shot reveal animation
+function saveFold() { try { localStorage.setItem(FOLD_KEY, JSON.stringify(FOLD)); } catch (_) {} }
+function isCardCollapsed(id) { return !!FOLD.cards[id]; }
+function isFolderCollapsed(key) { return !!FOLD.folders[key]; }
+function setCardCollapsed(id, on) { if (on) FOLD.cards[id] = 1; else delete FOLD.cards[id]; }
+function setFolderCollapsed(key, on) { if (on) FOLD.folders[key] = 1; else delete FOLD.folders[key]; }
+function toggleCard(id) { setCardCollapsed(id, !isCardCollapsed(id)); foldFlash = "card:" + id; saveFold(); render(); focusFold('[data-fold-card="' + CSS.escape(id) + '"]'); }
+function toggleFolder(key) { setFolderCollapsed(key, !isFolderCollapsed(key)); foldFlash = "folder:" + key; saveFold(); render(); focusFold('[data-fold-folder="' + CSS.escape(key) + '"]'); }
+function focusFold(sel) { const b = document.querySelector(sel); if (b) b.focus({ preventScroll: true }); }
+function visibleCardIds() { return Array.from(document.querySelectorAll("#sections article.card[data-id]")).map((el) => el.dataset.id); }
+function anyFolded() { return !!document.querySelector("#sections section.group.folded"); }
+function foldAllLabel() {
+  // "Expand all" once nothing shown is expanded (every card folded, or the cards are inside folded sections).
+  const ids = visibleCardIds();
+  return (ids.length ? ids.every(isCardCollapsed) : anyFolded()) ? "Expand all" : "Collapse all";
+}
+function foldAll() {
+  if (foldAllLabel() === "Expand all") { FOLD.cards = {}; FOLD.folders = {}; }
+  else visibleCardIds().forEach((id) => setCardCollapsed(id, true));
+  foldFlash = null; saveFold(); render();
+}
+const CHEVRON = '<svg class="chev-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+function foldBtn(kind, key, open, label) {
+  return '<button type="button" class="fold-btn" data-fold-' + kind + '="' + esc(key) + '" aria-expanded="' + open + '" aria-label="' +
+    esc((open ? "Collapse " : "Expand ") + label) + '" title="' + (open ? "Collapse" : "Expand") + '">' + CHEVRON + "</button>";
+}
+
+// The single most useful action for a folded card: Stop when running, Install and run when dependencies are missing, else Start / Run.
+function primaryActionHtml(it) {
+  if (it.running) return '<button type="button" class="btn sm" data-act="stop" aria-label="Stop ' + esc(it.name) + '">' + STOP + " Stop</button>";
+  if (it.deps_missing && it.install_cmd) {
+    const blocked = it.install_missing_tool, busy = blocked || it.install_run_pending;
+    return '<button type="button" class="btn sm primary" data-install-run="' + esc(it.id) + '"' + (busy ? " disabled" : "") +
+      ' title="' + esc(blocked ? blocked + " isn't installed" : "Runs " + it.install_cmd + ", then starts the project") + '">Install and run</button>';
+  }
+  if (it.startable) return '<button type="button" class="btn sm primary" data-act="start" aria-label="' + esc((it.web || it.compose ? "Start " : "Run ") + it.name) + '">' + PLAY + " " + (it.web || it.compose ? "Start" : "Run") + "</button>";
+  return "";
+}
+
+function collapsedCardHtml(it, draggable) {
+  const st = statusOf(it);
+  const dot = it.running ? '<span class="dot" aria-hidden="true"></span>' : '<span class="dot off" aria-hidden="true"></span>';
+  const label = it.running ? st.label : (it.needs_choice ? "Choose a command" : (!it.startable && !(it.deps_missing && it.install_cmd) ? "Nothing to run" : st.label));
+  return '<article class="card collapsed' + (it.running ? " running" : "") + (S.sel === it.id ? " sel" : "") + (foldFlash === "card:" + it.id ? " fold-flash" : "") +
+    '" data-id="' + esc(it.id) + '"' + (draggable ? ' draggable="true"' : "") + '>' +
+    '<div class="c-row card-head" data-fold-head="' + esc(it.id) + '">' + foldBtn("card", it.id, false, it.name) +
+    '<span class="c-ico" aria-hidden="true">' + FOLDER + '</span>' +
+    '<div class="c-name"><h3 data-rename="' + esc(it.id) + '" title="' + esc(it.path || it.name) + '">' + esc(it.name) + "</h3></div>" +
+    '<span class="status ' + st.cls + '">' + dot + '<span class="c-st">' + esc(label) + "</span></span>" +
+    '<div class="actions">' + primaryActionHtml(it) + "</div></div></article>";
+}
+
 function cardHtml(it, draggable) {
+  if (isCardCollapsed(it.id) && S.renaming !== it.id) return collapsedCardHtml(it, draggable);
   const st = statusOf(it);
   const dot = it.running ? '<span class="dot" aria-hidden="true"></span>' : '<span class="dot off" aria-hidden="true"></span>';
   const argsVal = it.supports_args ? getArgs(it) : "";
@@ -398,10 +461,16 @@ function cardHtml(it, draggable) {
   const aiTags = it.ai && it.ai.tags && it.ai.tags.length ? '<div class="ai-tags">' + esc(it.ai.tags.join(" · ")) + "</div>" : "";
   const restartPill = it.restart_count > 0 ? '<span class="restart-pill" title="Auto-restart count">↺ ' + it.restart_count + "</span>" : "";
   const unpin = draggable ? '<button type="button" class="unpin" data-act="unpin" aria-label="Unpin ' + esc(it.name) + '" title="Unpin">✕</button>' : "";
-  return '<article class="card' + (S.sel === it.id ? " sel" : "") + '" data-id="' + esc(it.id) + '"' + (draggable ? ' draggable="true"' : "") + '>' +
-    '<div class="row"><div class="title">' + FOLDER + titleHtml(it) + '</div><div style="display:flex;gap:4px;align-items:center">' + restartPill + kindBadge + unpin + '</div></div>' +
-    '<div class="path">' + esc(it.path) + '</div>' + aiTags + cmd + extra +
-    '<div class="bottom"><span class="status ' + st.cls + '">' + dot + esc(st.label) + '</span><div class="actions">' + actions + '</div></div></article>';
+  return '<article class="card' + (it.running ? " running" : "") + (S.sel === it.id ? " sel" : "") + (foldFlash === "card:" + it.id ? " fold-flash" : "") + '" data-id="' + esc(it.id) + '"' + (draggable ? ' draggable="true"' : "") + '>' +
+    '<div class="row card-head" data-fold-head="' + esc(it.id) + '">' + foldBtn("card", it.id, true, it.name) + '<div class="title">' + FOLDER + titleHtml(it) + '</div><div style="display:flex;gap:4px;align-items:center">' + restartPill + kindBadge + unpin + '</div></div>' +
+    '<div class="card-body"><div class="path">' + esc(it.path) + '</div>' + aiTags + cmd + extra +
+    '<div class="bottom"><span class="status ' + st.cls + '">' + dot + esc(st.label) + '</span><div class="actions">' + actions + '</div></div></div></article>';
+}
+
+function folderCounts(its) {
+  const run = its.filter((i) => i.running).length;
+  return '<span class="fold-count">' + its.length + (its.length === 1 ? " project" : " projects") + "</span>" +
+    (run ? '<span class="fold-run"><span class="dot" aria-hidden="true"></span>' + run + " running</span>" : "");
 }
 
 function watchGrids(its) {
@@ -459,9 +528,12 @@ function render() {
     let html = "";
     const pinned = S.items.filter((i) => i.source === "pinned" && visible(i));
     if ((S.source === "all" || S.source === "pinned") && (S.pinned > 0 || S.source === "pinned")) {
-      html += '<section class="group" aria-label="Pinned"><div class="head"><h2>Pinned</h2><span class="hint">Handpicked · drag to reorder</span></div>' +
-        (pinned.length ? '<div class="grid" id="pinGrid">' + pinned.map((i) => cardHtml(i, true)).join("") + "</div>"
-                       : '<p class="hint">Nothing pinned yet. Drop a folder or script above.</p>') + "</section>";
+      const pOpen = !isFolderCollapsed("pinned");
+      html += '<section class="group' + (pOpen ? "" : " folded") + (foldFlash === "folder:pinned" ? " fold-flash" : "") + '" aria-label="Pinned"><div class="head">' +
+        foldBtn("folder", "pinned", pOpen, "Pinned") + "<h2>Pinned</h2>" + folderCounts(pinned) +
+        (pOpen ? '<span class="hint">Handpicked · drag to reorder</span>' : "") + "</div>" +
+        (!pOpen ? "" : '<div class="group-body">' + (pinned.length ? '<div class="grid" id="pinGrid">' + pinned.map((i) => cardHtml(i, true)).join("") + "</div>"
+                       : '<p class="hint">Nothing pinned yet. Drop a folder or script above.</p>') + "</div>") + "</section>";
     }
     S.watch.forEach((w) => {
       if (!(S.source === "all" || S.source === w.path)) return;
@@ -469,15 +541,21 @@ function render() {
       const dsel = '<select data-watch-depth="' + esc(w.raw) + '" aria-label="Folder depth">' + [1, 2, 3, 4, 5, 6].map((n) => '<option value="' + n + '"' + (n === w.depth ? " selected" : "") + ">" + n + "</option>").join("") + "</select>";
       const opts = '<span class="watch-opts" title="How many folder levels to look into for projects">Depth ' + dsel + "</span>" +
         '<button type="button" class="pill-btn" data-watch-loose="' + esc(w.raw) + '" aria-pressed="' + (!!w.loose) + '" title="Show runnable files (.py, .sh, .js, .html) that sit directly in this folder">Loose files</button>';
-      html += '<section class="group" aria-label="' + esc(w.name) + '"><div class="head"><h2>' + esc(w.name) + '</h2><span class="mono">' + esc(w.path) + ' · subfolders</span>' + opts +
-        '<button type="button" class="btn ghost" data-unwatch="' + esc(w.raw) + '" style="min-height:32px;padding:0 8px">Stop watching</button></div>' +
-        (!w.exists ? '<p class="hint">This folder no longer exists.</p>' : its.length ? watchGrids(its) : '<p class="hint">No matching subfolders.</p>') + "</section>";
+      const fkey = "watch:" + w.raw, wOpen = !isFolderCollapsed(fkey);
+      html += '<section class="group' + (wOpen ? "" : " folded") + (foldFlash === "folder:" + fkey ? " fold-flash" : "") + '" aria-label="' + esc(w.name) + '"><div class="head">' +
+        foldBtn("folder", fkey, wOpen, w.name) + "<h2>" + esc(w.name) + "</h2>" + folderCounts(its) +
+        (wOpen ? '<span class="mono">' + esc(w.path) + ' · subfolders</span>' + opts +
+        '<button type="button" class="btn ghost" data-unwatch="' + esc(w.raw) + '" style="min-height:32px;padding:0 8px">Stop watching</button>' : '<span class="mono fold-path">' + esc(w.path) + "</span>") + "</div>" +
+        (!wOpen ? "" : '<div class="group-body">' + (!w.exists ? '<p class="hint">This folder no longer exists.</p>' : its.length ? watchGrids(its) : '<p class="hint">No matching subfolders.</p>') + "</div>") + "</section>";
     });
     if (!S.watch.length && !S.pinned) {
       html = '<div class="empty-state"><h2 style="font-size:18px">Nothing here yet</h2><p style="color:var(--muted)">Watch a folder to list all its subfolders, or drop folders and scripts onto this page to pin them.</p><button type="button" class="btn primary" data-open-add>Add a folder</button></div>';
     }
     $("#sections").innerHTML = html;
+    foldFlash = null;
   }
+  const fa = $("#foldAll");
+  if (fa) { fa.textContent = foldAllLabel(); fa.hidden = !visibleCardIds().length && !anyFolded(); }
 
   // running list (running first, then stopped/finished from this session)
   const active = S.items.filter((i) => i.running);
@@ -699,6 +777,12 @@ document.addEventListener("click", async (e) => {
   // double-click on a title: the first click re-renders the card, so a native dblclick never fires
   const ttl = e.target.closest("h3[data-rename]");
   if (ttl && e.detail === 2) { startRename(ttl.dataset.rename); return; }
+  if (t.dataset.foldCard) { toggleCard(t.dataset.foldCard); return; }
+  if (t.dataset.foldFolder) { toggleFolder(t.dataset.foldFolder); return; }
+  if (t.id === "foldAll") { foldAll(); return; }
+  // a click on the card header's empty space (not the title, which selects / renames, nor its buttons) folds the card
+  const head = e.target.closest("[data-fold-head]");
+  if (head && t === card && !e.target.closest("h3, .rename-input, .badge, .restart-pill")) { toggleCard(head.dataset.foldHead); return; }
   if (t.dataset.src) { S.source = t.dataset.src; render(); return; }
   if (t.dataset.kind) { S.kind = t.dataset.kind; render(); return; }
   if (t.dataset.unwatch) { api("/api/unwatch", "POST", { path: t.dataset.unwatch }).then((r) => { applyListing(r.data); if (S.source !== "all" && S.source !== "pinned") { S.source = "all"; render(); } }); return; }

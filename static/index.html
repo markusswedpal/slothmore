@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<meta name="theme-color" content="#070B10">
+<meta name="theme-color" content="#0B0B0C">
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
@@ -99,7 +99,10 @@
     <section id="aiPanel" aria-label="AI on this machine" hidden></section>
     <section id="portsPanel" aria-label="Listening ports" hidden></section>
 
-    <div class="chips" role="group" aria-label="Filter by type" id="chips"></div>
+    <div class="chips-bar">
+      <div class="chips" role="group" aria-label="Filter by type" id="chips"></div>
+      <button type="button" class="btn ghost fold-all" id="foldAll" title="Fold or unfold every card shown">Collapse all</button>
+    </div>
     <div id="sections" style="display:flex;flex-direction:column;gap:28px"></div>
   </main>
 </div>
