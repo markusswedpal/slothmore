@@ -1,30 +1,29 @@
-Slothmore typography
-====================
+Slothmore typography (Nordic dark redesign)
+===========================================
 
-JetBrains Mono
-  The dashboard is set entirely in JetBrains Mono, the free developer typeface
-  by Philipp Nurullin / JetBrains. Hierarchy comes from weight, italic, size
-  and letter-spacing rather than mixing families:
+UI text
+  One sans for the whole interface: the system UI font
+  (-apple-system / SF Pro on macOS), falling back to Inter, Segoe UI,
+  Helvetica Neue and Arial elsewhere. Nothing is bundled for it.
+  Hierarchy comes from size, a restrained set of weights and grey levels:
 
-    ExtraBold (800), slight negative tracking  — page title, brand
-    Bold (700), slight negative tracking       — section headings, README headings
-    SemiBold (600)                             — card titles, selected nav, running names
-    Medium (500)                               — buttons, navigation, general UI
-    Light italic (300)                         — hints, subtitles, status, descriptive copy
-    Medium, uppercase, wide tracking           — eyebrows and field labels
-    Regular (400)                              — paths, commands, arguments, URLs, terminal
+    SemiBold (600)                 page title, section headings, brand
+    Medium (500)                   card titles, list names, buttons
+    Regular (400)                  everything else: hints, status, copy
+    Medium, uppercase, light track small labels and section eyebrows
 
-  Code ligatures (`calt` / `liga`) and a slashed zero (`zero`) are on for
-  terminal output, command previews, paths and other code. They are off for
-  UI text so ordinary words are not rewritten as ligatures.
+  No italic anywhere. Emphasis in READMEs is shown upright.
+  Colour: white for primary text, grey for secondary, green (#3DDC84)
+  only for things that are running.
+
+JetBrains Mono (code only)
+  Paths, commands, arguments, URLs, ports and the terminal use JetBrains
+  Mono Regular, with code ligatures (`calt` / `liga`) and a slashed zero.
 
   SIL Open Font License 1.1 (see JetBrainsMono-OFL.txt). Official variable
-  fonts from the JetBrains Mono v2.304 release, converted to WOFF2 with
-  fontTools (same outlines, weight axis 100–800, roman and italic):
+  font from the JetBrains Mono v2.304 release, converted to WOFF2 with
+  fontTools (same outlines, weight axis 100–800, roman only):
     https://github.com/JetBrains/JetBrainsMono
     https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304
-  Files bundled here:
+  File bundled here:
     JetBrainsMono-Variable.woff2
-    JetBrainsMono-Italic-Variable.woff2
-  The menu bar helper on macOS keeps the system UI font.
-
