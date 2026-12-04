@@ -2,6 +2,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const src = fs.readFileSync(path.join(__dirname, "..", "static", "app.js"), "utf8");
+const icons = fs.readFileSync(path.join(__dirname, "..", "static", "doo-icons.js"), "utf8");  // loaded before app.js by the pages
 const start = src.indexOf("// ------------------------------------------------------------------ collapse / expand");
 const end = src.indexOf("function cardHtml(it, draggable) {");
 assert.ok(start > 0 && end > start, "collapse block found");
@@ -17,7 +18,7 @@ function load(stored) {
   const fn = new Function("localStorage", "document", "CSS", "S", "env",
     'const esc = (s) => String(s).replace(/[&<>"\']/g, (c) => "&#" + c.charCodeAt(0) + ";");' +
     'const FOLDER = "<svg></svg>", PLAY = "<i-play>", STOP = "<i-stop>";' +
-    "function render() { env.renders++; }\n" + statusSrc + src.slice(start, end) +
+    "function render() { env.renders++; }\n" + icons + "\n" + statusSrc + src.slice(start, end) +
     "\nreturn { FOLD, isCardCollapsed, isFolderCollapsed, toggleCard, toggleFolder, primaryActionHtml, collapsedCardHtml, foldBtn };");
   return { api: fn(env.localStorage, env.document, env.CSS, env.S, env), store, env };
 }
