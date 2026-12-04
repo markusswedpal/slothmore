@@ -11,99 +11,176 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="theme-color" content="#0B0B0C">
 <link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/dash.css">
 </head>
 <body>
-<div class="shell">
-  <aside>
-    <div class="brand"><img class="mark" src="/icons/mark-64.png" srcset="/icons/mark-64.png 1x, /icons/mark-128.png 2x" width="32" height="32" alt="">Slothmore</div>
-    <nav aria-label="Sources" style="display:flex;flex-direction:column;gap:8px">
-      <h2 class="eyebrow">Sources</h2>
-      <ul class="nav" id="nav"></ul>
-      <button type="button" class="btn dashed" id="watchBtn" style="justify-content:flex-start">+ Watch a folder</button>
+<div class="app" id="app">
+  <aside class="side">
+    <div class="brand"><img class="mark" src="/icons/mark-64.png" srcset="/icons/mark-64.png 1x, /icons/mark-128.png 2x" width="28" height="28" alt="">Slothmore</div>
+    <nav class="side-nav" aria-label="Sections">
+      <p class="side-label">Workspace</p>
+      <button type="button" class="side-item" data-view="overview"><span data-ico="grid-dashboard-01" data-size="18"></span><span class="si-name">Overview</span></button>
+      <button type="button" class="side-item" data-view="projects"><span data-ico="folder-default" data-size="18"></span><span class="si-name">Projects</span><span class="si-count" id="sideCountProjects">–</span></button>
+      <button type="button" class="side-item" data-view="running"><span data-ico="play-circle" data-size="18"></span><span class="si-name">Running</span><span class="si-count" id="sideCountRunning">0</span></button>
+      <button type="button" class="side-item" data-view="groups"><span data-ico="layer-three" data-size="18"></span><span class="si-name">Groups</span><span class="si-count" id="sideCountGroups">0</span></button>
+      <p class="side-label">Machine</p>
+      <button type="button" class="side-item" data-view="ports"><span data-ico="globe-network" data-size="18"></span><span class="si-name">Ports</span><span class="si-count" id="portsCount">–</span></button>
+      <button type="button" class="side-item" data-view="models"><span data-ico="server" data-size="18"></span><span class="si-name">Models</span><span class="si-count" id="sideCountModels">–</span></button>
+      <p class="side-label">App</p>
+      <button type="button" class="side-item" data-view="settings"><span data-ico="settings-01" data-size="18"></span><span class="si-name">Settings</span></button>
     </nav>
-    <nav aria-label="Groups" style="display:flex;flex-direction:column;gap:8px">
-      <h2 class="eyebrow">Groups</h2>
-      <div id="groupNav" style="display:flex;flex-direction:column;gap:6px"></div>
-      <button type="button" class="btn dashed" id="newGroupBtn" style="justify-content:flex-start">+ New group</button>
-    </nav>
-    <nav aria-label="AI" class="ai-nav">
-      <h2 class="eyebrow">AI</h2>
-      <ul class="nav" id="aiNav"><li><button type="button" data-ai-open="models"><span><span>Models</span><span class="sub">Looking on localhost…</span></span><span class="count">–</span></button></li></ul>
-    </nav>
-    <nav aria-label="Ports" class="ai-nav">
-      <h2 class="eyebrow">Machine</h2>
-      <ul class="nav" id="portsNav">
-        <li><button type="button" id="portsBtn" data-ports-open="1" aria-expanded="false"><span><span>Ports</span><span class="sub">Listening TCP</span></span><span class="count" id="portsCount">–</span></button></li>
-      </ul>
-    </nav>
-    <button type="button" class="btn dashed" id="notifBtn" style="justify-content:flex-start">Notifications: off</button>
-    <button type="button" class="btn dashed" id="menubarBtn" style="justify-content:flex-start" hidden title="Show Slothmore in the macOS menu bar, started at every login">Menu bar icon: off</button>
     <div class="server">
-      <div style="display:flex;align-items:center;gap:8px;font-weight:600"><span class="dot"></span>Slothmore server running</div>
+      <div class="server-top"><span class="dot"></span>Server running</div>
       <div class="mono" id="serverInfo">127.0.0.1 · local only</div>
+    </div>
+    <div class="legacy" hidden>
+      <ul class="nav" id="aiNav"></ul>
+      <button type="button" id="portsBtn" data-ports-open="1" aria-expanded="false">Ports</button>
+      <button type="button" class="btn dashed" id="menubarBtn" hidden>Menu bar icon: off</button>
     </div>
   </aside>
 
-  <main>
+  <main class="main">
     <header class="top">
       <div>
-        <h1>Your snippets</h1>
-        <p>Click Start or Run on a card. Output shows up below.</p>
+        <h1 id="viewTitle">Overview</h1>
+        <p id="viewSub">What Slothmore is running and what ran lately.</p>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <div class="top-tools">
         <div class="search">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.5-4.5"/></svg>
-          <input type="search" id="q" aria-label="Search folders" placeholder="Search folders">
+          <span data-ico="search-default" data-size="16"></span>
+          <input type="search" id="q" aria-label="Search projects" placeholder="Search projects">
         </div>
         <button type="button" class="btn" id="cmdPaletteBtn" title="Command palette (⌘K / Ctrl+K)"><kbd class="kbd">⌘K</kbd></button>
         <button type="button" class="btn ghost" id="helpBtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" style="min-width:44px;padding:0">?</button>
-        <button type="button" class="btn primary" id="addBtn">+ Add</button>
+        <button type="button" class="btn primary" id="addBtn"><span data-ico="plus-default" data-size="15"></span>Add</button>
       </div>
     </header>
-
-    <section id="drop" aria-label="Add by dropping">
-      <span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg></span>
-      <div class="txt"><b>Drop folders or scripts here to pin them</b><span>Dragged in from Finder. Pinned items get their own section and can be reordered by dragging.</span></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button type="button" class="btn" id="pickBtn">Choose folder…</button>
-        <button type="button" class="btn" id="pasteBtn">Paste a path</button>
-      </div>
-    </section>
+    <div class="tabs" id="viewTabs" role="tablist" aria-label="Tabs"></div>
 
     <div id="notice" role="status"><span class="msg" id="noticeMsg"></span><span id="noticeActions" style="display:flex;gap:8px;flex-wrap:wrap"></span><button type="button" class="btn ghost" id="noticeClose" aria-label="Dismiss">Dismiss</button></div>
 
-    <div class="runrow">
-      <section id="term" aria-label="Output">
-        <div class="bar">
-          <div style="display:flex;align-items:center;flex-wrap:wrap;min-width:0"><span class="name" id="termName">Output</span><span class="cmd" id="termCmd"></span></div>
-          <div style="display:flex;align-items:center;gap:12px"><span class="state" id="termState"></span><button type="button" class="btn sm" id="termRestart" style="display:none">↻ Restart</button><button type="button" class="btn" id="termStop" style="display:none">Stop</button></div>
+    <!-- Overview -->
+    <section class="view" data-view="overview" aria-label="Overview">
+      <div class="ov-pane" data-tab="summary">
+        <div class="stats" id="ovStats"></div>
+        <div class="ov-row">
+          <div class="panel chart-card" id="ovChart"></div>
+          <div class="panel" id="ovRunning"></div>
         </div>
-        <div class="term-tools">
-          <label class="vh" for="termFilter">Filter output</label>
-          <input id="termFilter" type="search" placeholder="Filter output…" autocomplete="off" spellcheck="false">
-          <span class="hits" id="termHits"></span>
-          <button type="button" class="btn" id="termHistory" disabled>History</button>
-          <button type="button" class="btn" id="termCopy">Copy log</button>
-          <button type="button" class="btn" id="termClear">Clear</button>
-        </div>
-        <div id="past" role="status"><span id="pastText"></span><button type="button" class="btn sm" id="pastBack">Back to live output</button></div>
-        <pre id="out" class="empty" tabindex="0">Select a card, or press Start or Run, to see output here.</pre>
-        <div id="answer">
-          <div id="yn"><button type="button" class="btn yes" id="yes">Yes</button><button type="button" class="btn no" id="no">No</button></div>
-          <form id="reply" autocomplete="off"><label for="replyText">Type a reply to the script</label><input id="replyText" type="text" placeholder="y, n, or whatever it asks for" disabled><button type="submit" class="btn" id="replyBtn" disabled>Send</button></form>
-        </div>
-      </section>
-      <section id="running" aria-label="Running now"><h2 class="eyebrow">Running now</h2><div id="runningList"></div></section>
-    </div>
+        <div class="panel" id="ovRecent"></div>
+      </div>
+      <div class="ov-pane" data-tab="activity">
+        <div class="panel chart-card" id="ovChartAll"></div>
+        <div class="panel" id="ovRecentAll"></div>
+      </div>
+    </section>
 
-    <section id="aiPanel" aria-label="AI on this machine" hidden></section>
-    <section id="portsPanel" aria-label="Listening ports" hidden></section>
-
+    <!-- Projects -->
+    <section class="view" data-view="projects" aria-label="Projects">
+      <ul class="nav src-tabs" id="nav" role="tablist" aria-label="Sources"></ul>
+      <div class="proj-layout">
+        <div class="proj-main">
+          <section id="drop" aria-label="Add by dropping">
+            <span class="ico-wrap" data-ico="folder-plus" data-size="18"></span>
+            <div class="txt"><b>Drop folders or scripts here to pin them</b><span>Or right-click one in Finder and choose Run with Slothmore.</span></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn sm" id="watchBtn">Watch a folder…</button>
+              <button type="button" class="btn sm" id="pickBtn">Choose folder…</button>
+              <button type="button" class="btn sm" id="pasteBtn">Paste a path</button>
+            </div>
+          </section>
     <div class="chips-bar">
       <div class="chips" role="group" aria-label="Filter by type" id="chips"></div>
       <button type="button" class="btn ghost fold-all" id="foldAll" title="Fold or unfold every card shown">Collapse all</button>
     </div>
-    <div id="sections" style="display:flex;flex-direction:column;gap:28px"></div>
+          <div id="sections" style="display:flex;flex-direction:column;gap:28px"></div>
+        </div>
+        <div class="proj-dock" id="dockSlot">
+          <section id="term" aria-label="Output">
+            <div class="bar">
+              <div style="display:flex;align-items:center;flex-wrap:wrap;min-width:0"><span class="name" id="termName">Output</span><span class="cmd" id="termCmd"></span></div>
+              <div style="display:flex;align-items:center;gap:12px"><span class="state" id="termState"></span><button type="button" class="btn sm" id="termRestart" style="display:none">Restart</button><button type="button" class="btn sm" id="termStop" style="display:none">Stop</button></div>
+            </div>
+            <div class="term-tools">
+              <label class="vh" for="termFilter">Filter output</label>
+              <input id="termFilter" type="search" placeholder="Filter output…" autocomplete="off" spellcheck="false">
+              <span class="hits" id="termHits"></span>
+              <button type="button" class="btn sm" id="termHistory" disabled>History</button>
+              <button type="button" class="btn sm" id="termCopy">Copy log</button>
+              <button type="button" class="btn sm" id="termClear">Clear</button>
+            </div>
+            <div id="past" role="status"><span id="pastText"></span><button type="button" class="btn sm" id="pastBack">Back to live output</button></div>
+            <pre id="out" class="empty" tabindex="0">Select a card, or press Start or Run, to see output here.</pre>
+            <div id="answer">
+              <div id="yn"><button type="button" class="btn yes" id="yes">Yes</button><button type="button" class="btn no" id="no">No</button></div>
+              <form id="reply" autocomplete="off"><label for="replyText">Type a reply to the script</label><input id="replyText" type="text" placeholder="y, n, or whatever it asks for" disabled><button type="submit" class="btn" id="replyBtn" disabled>Send</button></form>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- Running -->
+    <section class="view" data-view="running" aria-label="Running">
+      <div class="run-pane" data-tab="now">
+        <section id="running" aria-label="Running now"><h2 class="eyebrow">Running now and this session</h2><div id="runningList"></div></section>
+      </div>
+      <div class="run-pane" data-tab="output" id="outputSlot"></div>
+    </section>
+
+    <!-- Groups -->
+    <section class="view" data-view="groups" aria-label="Groups">
+      <div class="panel">
+        <div class="panel-head"><h2>Groups</h2><button type="button" class="btn sm" id="newGroupBtn"><span data-ico="plus-default" data-size="14"></span>New group</button></div>
+        <div id="groupNav" class="group-grid"></div>
+      </div>
+    </section>
+
+    <!-- Ports -->
+    <section class="view" data-view="ports" aria-label="Ports">
+      <section id="portsPanel" aria-label="Listening ports" hidden></section>
+    </section>
+
+    <!-- Models -->
+    <section class="view" data-view="models" aria-label="Local models and agents">
+      <section id="aiPanel" aria-label="AI on this machine" hidden></section>
+    </section>
+
+    <!-- Settings -->
+    <section class="view" data-view="settings" aria-label="Settings">
+      <div class="set-pane" data-tab="general">
+        <div class="set-rows">
+          <div class="set-row"><div><h3>Menu bar icon</h3><p>Show Slothmore in the macOS menu bar, started at every login.</p><p class="set-note" id="setMenubarNote"></p></div><button type="button" class="switch" role="switch" aria-checked="false" id="swMenubar" aria-label="Menu bar icon"></button></div>
+          <div class="set-row"><div><h3>Run with Slothmore in Finder</h3><p>Adds a Quick Action to Finder's right-click menu. It adds the folder or file and starts it, like Run.</p><p class="set-note mono" id="setFinderNote"></p></div><button type="button" class="switch" role="switch" aria-checked="false" id="swFinder" aria-label="Run with Slothmore in Finder"></button></div>
+          <div class="set-row"><div><h3>Look for local model servers</h3><p>Checks the usual localhost ports for Ollama, LM Studio and similar.</p></div><div class="set-ctl"><button type="button" class="btn sm ghost" id="setAiPorts">Ports…</button><button type="button" class="switch" role="switch" aria-checked="false" id="swAiServers" aria-label="Look for local model servers"></button></div></div>
+          <div class="set-row"><div><h3>List running coding agents</h3><p>Shows agent processes running in your projects. Nothing is read from them.</p></div><button type="button" class="switch" role="switch" aria-checked="false" id="swAiAgents" aria-label="List running coding agents"></button></div>
+        </div>
+      </div>
+      <div class="set-pane" data-tab="notifications">
+        <div class="set-rows">
+          <div class="set-row"><div><h3>Notifications</h3><p>Get told when a run finishes, fails or waits for input.</p></div><button type="button" class="switch" role="switch" aria-checked="false" id="swNotify" data-key="enabled" aria-label="Notifications"></button></div>
+          <div class="set-row"><div><h3>Finished</h3><p>A run ended without errors.</p></div><button type="button" class="switch" role="switch" aria-checked="false" data-key="on_finish" aria-label="Finished"></button></div>
+          <div class="set-row"><div><h3>Failed</h3><p>A run exited with an error.</p></div><button type="button" class="switch" role="switch" aria-checked="false" data-key="on_fail" aria-label="Failed"></button></div>
+          <div class="set-row"><div><h3>Waiting for input</h3><p>A script asks a question.</p></div><button type="button" class="switch" role="switch" aria-checked="false" data-key="on_prompt" aria-label="Waiting for input"></button></div>
+          <div class="set-row"><div><h3>macOS notifications</h3><p>When no dashboard tab is open.</p></div><button type="button" class="switch" role="switch" aria-checked="false" data-key="macos" aria-label="macOS notifications"></button></div>
+          <div class="set-row"><div><h3>More options</h3><p>Every item, minimum run time, browser notifications and a test.</p></div><button type="button" class="btn sm" id="notifBtn">Notifications: off</button></div>
+        </div>
+      </div>
+      <div class="set-pane" data-tab="shortcuts">
+        <div class="shortcut-grid set-shortcuts">
+          <div><kbd class="kbd">⌘K</kbd> / <kbd class="kbd">Ctrl+K</kbd></div><div class="shortcut-desc">Command palette</div>
+          <div><kbd class="kbd">/</kbd></div><div class="shortcut-desc">Search projects</div>
+          <div><kbd class="kbd">⌘.</kbd> / <kbd class="kbd">Ctrl+.</kbd></div><div class="shortcut-desc">Stop selected item</div>
+          <div><kbd class="kbd">Shift+R</kbd></div><div class="shortcut-desc">Restart selected item</div>
+          <div><kbd class="kbd">Shift+H</kbd></div><div class="shortcut-desc">Run history of the selected item</div>
+          <div><kbd class="kbd">?</kbd></div><div class="shortcut-desc">Shortcuts overlay</div>
+        </div>
+      </div>
+      <div class="set-pane" data-tab="about">
+        <div class="set-rows" id="setAbout"></div>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -272,7 +349,9 @@
   </div>
 </dialog>
 
+<script src="/doo-icons.js"></script>
 <script src="/markdown.js"></script>
 <script src="/app.js"></script>
+<script src="/dash.js"></script>
 </body>
 </html>

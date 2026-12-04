@@ -6,7 +6,7 @@ const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 const NATIVE = (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.slothmore) || null;
 // In the menu bar panel the window itself is transparent; the page draws the rounded dark card and its border (compact.css).
 if (NATIVE) document.documentElement.classList.add("in-panel");
-const Q = { items: [], watch: [], pinned: 0, ports: [], ai: { servers: [], agents: [] }, q: "", rows: [], sel: 0, open: {}, confirm: null, busy: false, timer: null, statusTimer: null };
+const Q = { tab: (function () { try { return localStorage.getItem("slothmore.qpTab") || "all"; } catch (_) { return "all"; } })(), items: [], watch: [], pinned: 0, ports: [], ai: { servers: [], agents: [] }, q: "", rows: [], sel: 0, open: {}, confirm: null, busy: false, timer: null, statusTimer: null };
 
 // Messages to the menu bar helper (WKScriptMessageHandler "slothmore"). In a browser tab we fall back to plain web behaviour.
 function native(action, extra) {
@@ -134,11 +134,11 @@ function buildRows() {
     .map((i) => ({ kind: "proj", id: i.id, s: best(q, i.name, i.folder, i.lang), it: i }))
     .filter((r) => r.s > 0)
     .sort((a, b) => (b.s - a.s) || ((b.it.source === "pinned") - (a.it.source === "pinned")) || (lastStart(b.it) - lastStart(a.it)) || a.it.name.localeCompare(b.it.name));
-  sections.push({ title: "Quick start", rows: projects.slice(0, q ? 30 : 5), more: Math.max(0, projects.length - (q ? 30 : 5)), empty: q ? "" : "No startable projects." });
+  sections.push({ title: "Quick start", rows: projects.slice(0, (q || Q.tab !== "all") ? 30 : 5), more: Math.max(0, projects.length - ((q || Q.tab !== "all") ? 30 : 5)), empty: q ? "" : "No startable projects." });
 
   const ports = portGroups().map((g) => ({ kind: "port", id: g.key, s: best(q, g.command, g.item_name, ...g.ports.map((p) => ":" + p.port), String(g.pid || "")), g }))
     .filter((r) => r.s > 0).sort((a, b) => b.s - a.s);
-  sections.push({ title: "Ports", rows: ports.slice(0, q ? 30 : 5), more: Math.max(0, ports.length - (q ? 30 : 5)), empty: q ? "" : "No listening ports." });
+  sections.push({ title: "Ports", rows: ports.slice(0, (q || Q.tab !== "all") ? 30 : 5), more: Math.max(0, ports.length - ((q || Q.tab !== "all") ? 30 : 5)), empty: q ? "" : "No listening ports." });
 
   const ai = Q.ai.servers.filter((s) => s.running).map((s) => ({ kind: "ai", id: s.id, s: best(q, s.name, ":" + s.port, ...(s.models || []).map((m) => m.name)), srv: s }));
   const agentsBy = new Map();
@@ -150,7 +150,9 @@ function buildRows() {
 }
 
 // ------------------------------------------------------------------ render
-const ICON_OPEN = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+const ICON_OPEN = ico("external-link-square", 13);
+const ICON_RESTART = ico("refresh", 13);
+const ICON_PLAY = ico("play-small", 12);
 
 function rowHtml(r, idx) {
   const sel = idx === Q.sel ? " sel" : "";
@@ -158,13 +160,13 @@ function rowHtml(r, idx) {
   if (r.kind === "run") {
     const i = r.it, sub = [i.compose ? "Docker" : "", i.url ? host(i.url) : (i.port ? ":" + i.port : ""), i.started_at ? "up " + ago(i.started_at).replace(" ago", "") : "", i.prompt ? "waiting for input" : ""].filter(Boolean).join(" · ");
     return '<div class="row running' + sel + '" role="option" data-i="' + idx + '"><span class="dot on"></span><span class="r-main"><span class="r-name">' + esc(i.name) + '</span><span class="r-sub">' + esc(sub || i.run_cmd || "") + '</span></span><span class="r-acts">' +
-      (i.url ? a("open", ICON_OPEN, "", "Open " + i.url) : "") + a("restart", "↻", "", "Restart") + a("stop", "Stop", "danger") + "</span></div>";
+      (i.url ? a("open", ICON_OPEN, "", "Open " + i.url) : "") + a("restart", ICON_RESTART, "", "Restart") + a("stop", "Stop", "danger") + "</span></div>";
   }
   if (r.kind === "proj") {
     const i = r.it, sub = [i.source === "pinned" ? "pinned" : "", i.last_run ? "ran " + ago(i.last_run.started) : "", i.run_cmd || i.cmd || "",
       i.compose && i.compose.ports && i.compose.ports.length ? i.compose.ports.slice(0, 3).map((p) => ":" + p.port).join(" ") : ""].filter(Boolean).join(" · ");
     const startLbl = (i.deps_missing && i.install_cmd && !i.install_missing_tool) ? "Install and run" : "Start";
-    return '<div class="row' + sel + '" role="option" data-i="' + idx + '"><span class="dot"></span><span class="r-main"><span class="r-name">' + esc(i.name) + '</span><span class="r-sub">' + esc(sub) + '</span></span><span class="r-acts">' + a("start", startLbl, "primary") + "</span></div>";
+    return '<div class="row' + sel + '" role="option" data-i="' + idx + '"><span class="dot"></span><span class="r-main"><span class="r-name">' + esc(i.name) + '</span><span class="r-sub">' + esc(sub) + '</span></span><span class="r-acts">' + a("start", (startLbl === "Start" ? ICON_PLAY : "") + startLbl, "primary") + "</span></div>";
   }
   if (r.kind === "port") {
     const g = r.g, n = g.ports.length, open = !!Q.open[g.key];
@@ -216,9 +218,19 @@ function emptySetupHtml() {
     "</div></div>";
 }
 
+const QP_TABS = [["all", "All"], ["run", "Running"], ["proj", "Projects"], ["port", "Ports"]];
+const SEC_TAB = { "Running now": "run", "Quick start": "proj", "Ports": "port" };
+const SEC_ICO = { "Running now": "play-circle", "Quick start": "folder-default", "Ports": "globe-network", "AI models & agents": "server" };
+function renderTabs(sections) {
+  const n = (t) => { const s = sections.find((x) => SEC_TAB[x.title] === t); return s ? s.rows.length + (s.more || 0) : 0; };
+  $("#tabs").innerHTML = QP_TABS.map((t) => '<button type="button" role="tab" class="qt" data-tab="' + t[0] + '" aria-selected="' + (Q.tab === t[0]) + '">' + t[1] +
+    (t[0] === "all" ? "" : ' <span class="qt-n' + (t[0] === "run" && n("run") ? " live" : "") + '">' + n(t[0]) + "</span>") + "</button>").join("");
+}
 function render() {
   renderAi();
-  const sections = buildRows();
+  const allSections = buildRows();
+  renderTabs(allSections);
+  const sections = Q.tab === "all" ? allSections : allSections.filter((s) => SEC_TAB[s.title] === Q.tab || !SEC_TAB[s.title]);
   Q.rows = [];
   let h = "";
   if (isFreshSetup()) {
@@ -232,7 +244,7 @@ function render() {
   } else {
     for (const sec of sections) {
       if (!sec.rows.length && !sec.empty) continue;
-      h += '<div class="qp-sec">' + esc(sec.title) + (sec.rows.length ? ' <span class="n">' + sec.rows.length + (sec.more ? "+" : "") + "</span>" : "") + "</div>";
+      h += '<div class="qp-sec">' + (SEC_ICO[sec.title] ? ico(SEC_ICO[sec.title], 13) : "") + esc(sec.title) + (sec.rows.length ? ' <span class="n">' + sec.rows.length + (sec.more ? "+" : "") + "</span>" : "") + "</div>";
       if (!sec.rows.length) { h += '<div class="empty">' + esc(sec.empty) + "</div>"; continue; }
       for (const r of sec.rows) { h += rowHtml(r, Q.rows.length); Q.rows.push(r); }
       if (sec.more) h += '<div class="empty">+' + sec.more + " more · type to search</div>";
@@ -387,3 +399,12 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) refr
 setInterval(() => { if (!document.hidden && !Q.confirm) refresh(); }, 4000);
 $("#q").focus();
 refresh();
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-tab]");
+  if (!t || !t.closest("#tabs")) return;
+  Q.tab = t.dataset.tab;
+  try { localStorage.setItem("slothmore.qpTab", Q.tab); } catch (_) {}
+  Q.sel = 0;
+  render();
+});

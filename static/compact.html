@@ -17,6 +17,7 @@
     <input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Start, open or stop…">
     <kbd class="qp-kbd" title="Enter runs the highlighted row">↵</kbd>
   </header>
+  <nav class="qp-tabs" id="tabs" role="tablist" aria-label="Show"></nav>
   <div class="qp-status" id="status" role="status" hidden></div>
   <main class="qp-body" id="list" role="listbox" aria-label="Results"></main>
   <div class="qp-confirm" id="confirm" hidden>
@@ -28,13 +29,14 @@
   </div>
   <div class="qp-ai" id="aiStrip" hidden></div>
   <footer class="qp-foot">
-    <button type="button" class="qb ghost" id="refreshBtn" title="Refresh (⌘R)">Refresh <kbd>⌘R</kbd></button>
-    <button type="button" class="qb full" id="fullBtn" title="Open the full dashboard (⌘O)">Open full window <kbd>⌘O</kbd></button>
+    <button type="button" class="qb ghost" id="refreshBtn" title="Refresh (⌘R)"><span data-ico="refresh" data-size="13"></span>Refresh <kbd>⌘R</kbd></button>
+    <button type="button" class="qb full" id="fullBtn" title="Open the full dashboard (⌘O)"><span data-ico="grid-dashboard-01" data-size="13"></span>Open full window <kbd>⌘O</kbd></button>
     <span class="qp-spacer"></span>
-    <button type="button" class="qb danger" id="killBtn" title="Stop everything Slothmore started">Kill all mine</button>
+    <button type="button" class="qb danger" id="killBtn" title="Stop everything Slothmore started"><span data-ico="stop-circle" data-size="13"></span>Kill all mine</button>
     <button type="button" class="qb ghost" id="quitBtn" title="Quit the menu bar helper (⌘Q)">Quit <kbd>⌘Q</kbd></button>
   </footer>
 </div>
+<script src="/doo-icons.js"></script>
 <script src="/compact.js"></script>
 </body>
 </html>

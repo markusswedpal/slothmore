@@ -2,13 +2,13 @@
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const YN = /[\[(]\s*(?:[yY](?:es)?\s*[\/|]\s*[nN](?:o)?|[nN](?:o)?\s*[\/|]\s*[yY](?:es)?)\s*[\])]/;
-const FOLDER = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 18px"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
-const PENCIL = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
-const PLAY = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>';
-const STOP = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>';
-const OPEN = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+const FOLDER = ico("folder-default", 18, 'style="flex:0 0 18px"');
+const PENCIL = ico("pencil-edit", 13);
+const PLAY = ico("play-small", 13);
+const STOP = ico("stop-small", 13);
+const OPEN = ico("external-link-square", 13);
 
-const RESTART_ICO = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
+const RESTART_ICO = ico("refresh", 13);
 const S = { items: [], watch: [], pinned: 0, port: null, kind: "all", source: "all", q: "", sel: null,
             es: null, esId: null, esSeq: 0, last: "", dragId: null, argsDraft: {}, pendingRender: false,
             presetOpen: {}, envOpen: {}, envReveal: {}, envDraft: {}, envValues: {}, palIdx: 0, palItems: [],
@@ -154,7 +154,8 @@ async function loadSettings() {
 }
 function renderNotifBtn() {
   const ns = S.settings && S.settings.notify;
-  $("#notifBtn").textContent = "Notifications: " + (ns && ns.enabled ? "on" : "off");
+  $("#notifBtn").textContent = "Options… (" + (ns && ns.enabled ? "on" : "off") + ")";
+  if (typeof dashSettingsSync === "function") dashSettingsSync();
 }
 
 // ---------------------------------------------------------------- notices
@@ -295,7 +296,7 @@ function foldAll() {
   else visibleCardIds().forEach((id) => setCardCollapsed(id, true));
   foldFlash = null; saveFold(); render();
 }
-const CHEVRON = '<svg class="chev-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const CHEVRON = ico("chevron-down", 13).replace('class="ico"', 'class="ico chev-ico"');
 function foldBtn(kind, key, open, label) {
   return '<button type="button" class="fold-btn" data-fold-' + kind + '="' + esc(key) + '" aria-expanded="' + open + '" aria-label="' +
     esc((open ? "Collapse " : "Expand ") + label) + '" title="' + (open ? "Collapse" : "Expand") + '">' + CHEVRON + "</button>";
