@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.7 (unreleased)
+
+### Added
+- **Run with Slothmore in Finder.** A Finder Quick Action: right-click a folder or file, then **Quick Actions → Run with Slothmore**. Slothmore adds it to **Pinned** (unless a watched folder already lists it) and starts it the same way the card's **Run** button does. No browser tab opens. If the server isn't running, it is started in the background first. A notification confirms the start; if it's already running you're told so.
+  - A folder runs as a project. `package.json`, `pyproject.toml`, `Makefile`, `Cargo.toml`, `go.mod` and similar files run their folder. A compose file runs **docker compose up**. Scripts and pages (`.py`, `.sh`, `.js`, `.mjs`, `.cjs`, `.html`) run on their own, except an `index.html` next to a `package.json`, which runs the project.
+  - Anything else (a text file, a photo, an empty folder) gets a clear "Nothing to run here" alert and is not added.
+  - Install it with `slothmore finder --install` or the switch in **Settings → General**; remove it with `slothmore finder --uninstall`; check with `slothmore finder --status`. `slothmore finder run PATH…` does the same from Terminal. The Quick Action is a small Automator workflow in `~/Library/Services` and calls the `slothmore` command, so nothing stays resident.
+- **Dashboard layout.** The full window has a sidebar (Overview, Projects, Running, Groups, Ports, Models, Settings) with counts, and each section has tabs:
+  - **Overview → Summary:** stat cards (projects, running now, runs this week against last week, failed runs), a 14-day runs chart from your real run history, **Running now** and recent runs.
+  - **Overview → Activity:** every recent run with its project, trigger (manual, Finder, restart…), status, duration and port.
+  - **Running:** Now and Output. **Ports:** All, Ours and Web. **Models:** Servers and Agents.
+  - **Settings:** General (menu bar icon, Finder action, model servers, coding agents), Notifications, Shortcuts and About, with switches.
+  - The chosen section and tab are remembered across reloads.
+- **`GET /api/overview`** returns the numbers behind the Overview tab. **`/api/finder`** and **`/api/finder/run`** back the Finder action (token and same-origin required, like every other API).
+
+### Changed
+- **New icons.** Interface icons come from the dooicons set (stroke, 24 × 24, follow the text colour). They are bundled in the app (`static/doo-icons.js`, sources in `static/icons/doo/`), so nothing is loaded from the internet and the Content Security Policy is unchanged.
+- **Menu bar quick panel.** Tabs at the top (All, Running, Projects, Ports) with live counts, section icons, icon buttons for Open and Restart, and a footer with icons. A tab other than All shows its full list. The chosen tab is remembered.
+- Fonts and colours are unchanged from 0.2.6: system sans for text, JetBrains Mono for paths, commands and numbers, near-black background, white accents, green only for running, no italics.
+
 ## 0.2.6 (2026-11-29)
 
 ### Changed

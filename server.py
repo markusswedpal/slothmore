@@ -10,6 +10,7 @@ Standard library only (tested on Python 3.12 to 3.15). Listens on 127.0.0.1 only
 import argparse
 import codecs
 import collections
+import datetime
 import fcntl
 import hashlib
 import hmac
@@ -44,7 +45,7 @@ except Exception:  # pragma: no cover - depends on the machine
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
-__version__ = "0.2.6"
+__version__ = "0.2.7"
 APP_NAME = "Slothmore"
 DEFAULT_PORT = 7777
 
@@ -3914,6 +3915,160 @@ def pick_folder():
 # by visible pages). Agent processes are only listed: their files and transcripts are never read.
 
 
+# --------------------------------------------------------------------------- Finder "Run with Slothmore"
+
+# Files that stand for "the project in this folder": right-clicking one runs the folder.
+FINDER_PROJECT_FILES = {
+    "package.json", "pyproject.toml", "requirements.txt", "pipfile", "setup.py", "manage.py",
+    "makefile", "procfile", "slothmore.json", "launcher.json", "deno.json", "deno.jsonc", "bun.lockb",
+    "vite.config.js", "vite.config.ts", "vite.config.mjs", "next.config.js", "next.config.mjs", "next.config.ts",
+    "gemfile", "config.ru", "go.mod", "cargo.toml", "composer.json",
+} | {f.lower() for f in COMPOSE_FILES}
+# Files that can run on their own (the same types a pinned script can be).
+FINDER_ENTRY_EXTS = {".py", ".sh", ".js", ".mjs", ".cjs", ".html"}
+NOTHING_TO_RUN = ("Nothing to run here. Slothmore runs project folders and entry files such as "
+                  "index.html, server.py or docker-compose.yml.")
+
+
+def finder_target(path):
+    """Map a Finder selection to (path Slothmore should add, choice to use or None).
+
+    Raises ApiError(422, "nothing_to_run") when there is nothing Slothmore can start.
+    """
+    raw = str(path or "").strip()
+    if not raw:
+        raise ApiError(400, "path is required")
+    p = Path(expand(raw))
+    if not p.is_absolute():
+        raise ApiError(400, "path must be absolute")
+    if not p.exists():
+        raise ApiError(404, "not_found", name=p.name, detail="%s doesn't exist." % tilde(str(p)))
+    if p.is_dir():
+        return p, None
+    name = p.name.lower()
+    if name in {f.lower() for f in COMPOSE_FILES}:
+        return p.parent, COMPOSE_CHOICE
+    if name in FINDER_PROJECT_FILES:
+        return p.parent, None
+    if p.suffix.lower() in FINDER_ENTRY_EXTS:
+        # index.html inside a Node/Vite project means "run the project", not "serve this one file".
+        if p.suffix.lower() == ".html" and (p.parent / "package.json").is_file():
+            return p.parent, None
+        return p, None
+    raise ApiError(422, "nothing_to_run", name=p.name, detail=NOTHING_TO_RUN)
+
+
+def _same_path(a, b):
+    try:
+        return os.path.realpath(str(a)) == os.path.realpath(str(b))
+    except OSError:
+        return False
+
+
+def _item_for_target(target):
+    for it in build_items():
+        if _same_path(it.get("path"), target):
+            return it
+    return None
+
+
+def finder_run(path, body=None):
+    """Add a file or folder picked in Finder to Slothmore (pinned, unless a watched folder already lists it)
+    and start it the same way the card's Run button does. Returns a small status dict for the CLI."""
+    body = dict(body or {})
+    target, choice = finder_target(path)
+    it = _item_for_target(target)
+    added = False
+    if it is None:
+        info = detect(target)
+        if not info.get("detected") and not info.get("choices"):
+            raise ApiError(422, "nothing_to_run", name=target.name, detail=NOTHING_TO_RUN)
+        pin_path(str(target))
+        invalidate_scan()
+        added = True
+        it = _item_for_target(target)
+        if it is None:  # pragma: no cover - pin_path just wrote it
+            raise ApiError(500, "Could not add %s." % tilde(str(target)))
+    if choice and it.get("choice") != choice and choice in [c.get("key") for c in (it.get("choices") or [])]:
+        update_prefs(it, {"choice": choice})
+        invalidate_scan()
+        it = find_item(it["id"]) or it
+    name = display_name(it, (load_config().get("prefs") or {}).get(it["id"]))
+    res = {"id": it["id"], "name": name, "path": tilde(str(target)), "added": added}
+    run = RUNS.get(it["id"])
+    if run and run.alive:
+        res.update(status="already_running", item=public(it))
+        return res
+    if not (it.get("cmd") or it.get("static") or it.get("choices")):
+        if added:
+            unpin(it["id"])
+        raise ApiError(422, "nothing_to_run", name=name, detail=it.get("error") or NOTHING_TO_RUN)
+    if it.get("needs_choice"):
+        res.update(status="needs_choice", item=public(it),
+                   detail="%s has more than one way to run. Pick one on its card in Slothmore." % name)
+        return res
+    if it.get("deps_missing") and (it.get("install") or {}).get("display") and \
+            not (lambda t: t and not which(t))((it.get("install") or {}).get("tool")):
+        install_and_run(it, body)
+        res.update(status="installing", item=public(find_item(it["id"]) or it))
+        return res
+    start_run(it, body, trigger="finder")
+    res.update(status="started", item=public(find_item(it["id"]) or it))
+    return res
+
+
+# --------------------------------------------------------------------------- dashboard overview
+
+OVERVIEW_DAYS = 14
+
+
+def overview_data(items=None, now=None):
+    """Numbers for the Overview tab, all from real state: the item list, RUNS and stored run history.
+
+    History keeps the last HISTORY_KEEP runs per project, so very busy projects undercount older days."""
+    now = time.time() if now is None else now
+    items = items if items is not None else [public(i) for i in build_items()]
+    by_id = {i["id"]: i for i in items}
+    runs = []
+    for iid, it in by_id.items():
+        for e in load_history(iid):
+            if not e.get("started"):
+                continue
+            runs.append({
+                "item_id": iid, "name": it["name"], "kind": it.get("kind"), "run_id": e.get("run_id"),
+                "started": e.get("started"), "ended": e.get("ended"), "duration": e.get("duration"),
+                "status": e.get("status"), "exit_code": e.get("exit_code"), "port": e.get("port"),
+                "trigger": e.get("trigger") or "manual", "cmd": e.get("cmd"),
+            })
+    runs.sort(key=lambda r: r["started"], reverse=True)
+    _dt = datetime
+    today = _dt.date.fromtimestamp(now)
+    keys = [(today - _dt.timedelta(days=back)).isoformat() for back in range(OVERVIEW_DAYS - 1, -1, -1)]
+    buckets = {k: {"date": k, "runs": 0, "failed": 0} for k in keys}
+    for r in runs:
+        k = _dt.date.fromtimestamp(r["started"]).isoformat()
+        if k in buckets:
+            buckets[k]["runs"] += 1
+            if r["status"] == "failed":
+                buckets[k]["failed"] += 1
+    days = [buckets[k] for k in keys]
+    week = sum(d["runs"] for d in days[-7:])
+    prev = sum(d["runs"] for d in days[-14:-7])
+    return {
+        "version": __version__,
+        "counts": {
+            "projects": len(items),
+            "startable": sum(1 for i in items if i.get("startable")),
+            "running": sum(1 for i in items if i.get("running")),
+            "pinned": sum(1 for i in items if i.get("source") == "pinned"),
+            "watched": len(load_config().get("watch") or []),
+        },
+        "activity": {"days": days, "week": week, "prev_week": prev, "total": len(runs),
+                     "keep_per_project": HISTORY_KEEP},
+        "recent": runs[:60],
+    }
+
+
 AI_LOCK = threading.Lock()
 AI_CACHE = {"at": 0.0, "data": None}
 AI_TTL = 4.0
@@ -4921,6 +5076,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, ai_state(force=(parse_qs(u.query).get("force") or ["0"])[0] == "1"))
             if u.path == "/api/menubar":
                 return self._send(200, menubar_login_status())
+            if u.path == "/api/finder":
+                return self._send(200, finder_status())
+            if u.path == "/api/overview":
+                return self._send(200, overview_data())
             if u.path == "/api/ports":
                 return self._send(200, {"ports": list_listening_ports(own_port=self.server.server_address[1])})
             if u.path == "/api/health":
@@ -5091,6 +5250,12 @@ class Handler(BaseHTTPRequestHandler):
                 if "enabled" not in body or not isinstance(body["enabled"], bool):
                     raise ApiError(400, "enabled (true or false) is required")
                 self._send(200, install_menubar_login() if body["enabled"] else uninstall_menubar_login())
+            elif u.path == "/api/finder/run":
+                self._send(200, finder_run(body.get("path"), {k: body[k] for k in ("args",) if k in body}))
+            elif u.path == "/api/finder":
+                if "enabled" not in body or not isinstance(body["enabled"], bool):
+                    raise ApiError(400, "enabled (true or false) is required")
+                self._send(200, install_finder_action() if body["enabled"] else uninstall_finder_action())
             elif u.path == "/api/runs/stop-all":
                 if body.get("confirm") is not True:
                     raise ApiError(409, "confirm_required", detail="Stop everything Slothmore started?")
@@ -5766,6 +5931,325 @@ def cmd_menubar(argv):
     return mod.main(fwd)
 
 
+# --------------------------------------------------------------------------- Finder Quick Action (macOS)
+
+FINDER_SERVICE_NAME = "Run with Slothmore"
+FINDER_WORKFLOW = FINDER_SERVICE_NAME + ".workflow"
+FINDER_BUNDLE_ID = "com.slothmore.finder-run"
+
+
+def finder_services_dir():
+    return Path.home() / "Library" / "Services"
+
+
+def finder_workflow_path(dest=None):
+    return Path(dest).expanduser() / FINDER_WORKFLOW if dest else finder_services_dir() / FINDER_WORKFLOW
+
+
+def finder_shell_script(argv=None):
+    """The shell script the Quick Action runs. Finder passes the selected items as arguments."""
+    argv = list(argv or slothmore_command())
+    lines = [
+        "# %s: installed by `slothmore finder --install` (Slothmore %s). Safe to delete." % (FINDER_SERVICE_NAME, __version__),
+        'export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"',
+    ]
+    for k in ("SLOTHMORE_HOME", "LAUNCHER_HOME", "SLOTHMORE_PORT"):
+        if os.environ.get(k):
+            lines.append("export %s=%s" % (k, shlex.quote(os.environ[k])))
+    lines.append("exec %s finder run --notify -- \"$@\"" % " ".join(shlex.quote(a) for a in argv))
+    return "\n".join(lines) + "\n"
+
+
+def finder_workflow_files(argv=None):
+    """{relative path: bytes} for the Automator Quick Action bundle (a Services workflow for Finder)."""
+    import plistlib
+    script = finder_shell_script(argv)
+    info = {
+        "CFBundleDevelopmentRegion": "en_US",
+        "CFBundleIdentifier": FINDER_BUNDLE_ID,
+        "CFBundleName": FINDER_SERVICE_NAME,
+        "CFBundleShortVersionString": __version__,
+        "NSServices": [{
+            "NSBackgroundColorName": "background",
+            "NSIconName": "NSActionTemplate",
+            "NSMenuItem": {"default": FINDER_SERVICE_NAME},
+            "NSMessage": "runWorkflowAsService",
+            "NSRequiredContext": {"NSApplicationIdentifier": "com.apple.finder"},
+            "NSSendFileTypes": ["public.item"],
+        }],
+    }
+    in_uuid, out_uuid, act_uuid = ("A1F0C0DE-5107-4A11-9E00-00000000000%d" % i for i in (1, 2, 3))
+    action = {
+        "AMAccepts": {"Container": "List", "Optional": True, "Types": ["com.apple.cocoa.string"]},
+        "AMActionVersion": "2.0.3",
+        "AMApplication": ["Automator"],
+        "AMParameterProperties": {"COMMAND_STRING": {}, "CheckedForUserDefaultShell": {},
+                                  "inputMethod": {}, "shell": {}, "source": {}},
+        "AMProvides": {"Container": "List", "Types": ["com.apple.cocoa.string"]},
+        "ActionBundlePath": "/System/Library/Automator/Run Shell Script.action",
+        "ActionName": "Run Shell Script",
+        "ActionParameters": {"COMMAND_STRING": script, "CheckedForUserDefaultShell": True,
+                             "inputMethod": 1, "shell": "/bin/bash", "source": ""},
+        "BundleIdentifier": "com.apple.RunShellScript",
+        "CFBundleVersion": "2.0.3",
+        "CanShowSelectedItemsWhenRun": False,
+        "CanShowWhenRun": True,
+        "Category": ["AMCategoryUtilities"],
+        "Class Name": "RunShellScriptAction",
+        "InputUUID": in_uuid,
+        "Keywords": ["Shell", "Script", "Command", "Run", "Unix"],
+        "OutputUUID": out_uuid,
+        "UUID": act_uuid,
+        "UnlocalizedApplications": ["Automator"],
+        "arguments": {
+            "0": {"default value": 0, "name": "inputMethod", "required": "0", "type": "0", "uuid": "0"},
+            "1": {"default value": "", "name": "source", "required": "0", "type": "0", "uuid": "1"},
+            "2": {"default value": False, "name": "CheckedForUserDefaultShell", "required": "0", "type": "0", "uuid": "2"},
+            "3": {"default value": "", "name": "COMMAND_STRING", "required": "0", "type": "0", "uuid": "3"},
+            "4": {"default value": "/bin/sh", "name": "shell", "required": "0", "type": "0", "uuid": "4"},
+        },
+        "isViewVisible": 1,
+        "location": "309.000000:253.000000",
+        "nibPath": "/System/Library/Automator/Run Shell Script.action/Contents/Resources/Base.lproj/main.nib",
+    }
+    wflow = {
+        "AMApplicationBuild": "523",
+        "AMApplicationVersion": "2.10",
+        "AMDocumentVersion": "2",
+        "actions": [{"action": action, "isViewVisible": 1}],
+        "connectors": {},
+        "workflowMetaData": {
+            "applicationBundleIDsByPath": {},
+            "applicationPaths": [],
+            "inputTypeIdentifier": "com.apple.Automator.fileSystemObject",
+            "outputTypeIdentifier": "com.apple.Automator.nothing",
+            "presentationMode": 15,
+            "processesInput": 0,
+            "serviceApplicationBundleID": "com.apple.finder",
+            "serviceApplicationPath": "/System/Library/CoreServices/Finder.app",
+            "serviceInputTypeIdentifier": "com.apple.Automator.fileSystemObject",
+            "serviceOutputTypeIdentifier": "com.apple.Automator.nothing",
+            "serviceProcessesInput": 0,
+            "systemImageName": "NSActionTemplate",
+            "useAutomaticInputType": 0,
+            "workflowTypeIdentifier": "com.apple.Automator.servicesMenu",
+        },
+    }
+    return {
+        "Contents/Info.plist": plistlib.dumps(info),
+        "Contents/document.wflow": plistlib.dumps(wflow),
+    }
+
+
+def _refresh_services():
+    """Ask macOS to re-read ~/Library/Services so the menu item shows up without logging out."""
+    pbs = "/System/Library/CoreServices/pbs"
+    if IS_MAC and os.path.exists(pbs):
+        for flag in ("-flush", "-update"):
+            try:
+                subprocess.run([pbs, flag], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=15)
+            except (OSError, subprocess.SubprocessError):
+                LOG.debug("pbs %s failed", flag, exc_info=True)
+
+
+def finder_status(dest=None):
+    wf = finder_workflow_path(dest)
+    return {"supported": IS_MAC, "installed": (wf / "Contents" / "document.wflow").is_file(),
+            "path": str(wf), "name": FINDER_SERVICE_NAME}
+
+
+def install_finder_action(dest=None, argv=None):
+    """Write the Quick Action into ~/Library/Services (or dest). Overwrites an older copy."""
+    if not IS_MAC and dest is None:
+        raise ApiError(409, "The Finder Quick Action only works on macOS.")
+    wf = finder_workflow_path(dest)
+    if wf.exists():
+        shutil.rmtree(str(wf))
+    for rel, data in finder_workflow_files(argv).items():
+        p = wf / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+    if dest is None:
+        _refresh_services()
+    LOG.info("Finder Quick Action installed: %s", wf)
+    return finder_status(dest)
+
+
+def uninstall_finder_action(dest=None):
+    wf = finder_workflow_path(dest)
+    if wf.exists():
+        shutil.rmtree(str(wf))
+        if dest is None:
+            _refresh_services()
+    LOG.info("Finder Quick Action removed")
+    return finder_status(dest)
+
+
+def mac_alert(title, message):
+    """A modal alert (for 'nothing to run here' and errors). Text goes in as argv, never into the script."""
+    exe = shutil.which("osascript") if IS_MAC else None
+    if not exe:
+        return False
+    try:
+        subprocess.run(
+            [exe, "-e", "on run argv", "-e",
+             "display alert (item 1 of argv) message (item 2 of argv) as warning buttons {\"OK\"} default button 1",
+             "-e", "end run", str(title)[:200], str(message)[:900]],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _client_request(port, token, path, body=None, timeout=15):
+    """Talk to a running Slothmore the way the menu bar helper does: Bearer token plus a same-origin Origin."""
+    headers = {"Authorization": "Bearer " + token}
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        headers["Content-Type"] = "application/json"
+        headers["Origin"] = "http://127.0.0.1:%d" % port
+    req = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), data=data, headers=headers,
+                                 method="POST" if body is not None else "GET")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or b"{}")
+        except ValueError:
+            return e.code, {}
+        finally:
+            e.close()
+
+
+def _ensure_server(wait=15.0):
+    """(port, token) of a running Slothmore; starts one in the background when nothing answers."""
+    token = load_token(create=False)
+    port = _state_port() or int(os.environ.get("SLOTHMORE_PORT") or DEFAULT_PORT)
+    if token and _probe(port, token) == "ours":
+        return port, token
+    if token and _probe(port, token) == "other":
+        raise ApiError(409, "Port %d is used by another program (or a Slothmore with a different token)." % port)
+    ensure_private_dirs()
+    log = open(str(HOME_DIR / "finder-server.log"), "ab")
+    env = dict(os.environ, SLOTHMORE_SERVICE="1")
+    subprocess.Popen(slothmore_command() + ["--no-open"], stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                     env=env, start_new_session=True, close_fds=True, cwd=str(HERE))
+    log.close()
+    deadline = time.time() + wait
+    while time.time() < deadline:
+        time.sleep(0.3)
+        token = load_token(create=False)
+        port = _state_port() or port
+        if token and _probe(port, token) == "ours":
+            return port, token
+    raise ApiError(503, "Slothmore didn't start. See %s." % (HOME_DIR / "finder-server.log"))
+
+
+def _wait_for_url(port, token, iid, wait=8.0):
+    """The started item's URL once its server is listening (None for scripts, or if it exits first)."""
+    deadline = time.time() + wait
+    while time.time() < deadline:
+        code, data = _client_request(port, token, "/api/items")
+        if code == 200:
+            it = next((i for i in data.get("items", []) if i.get("id") == iid), None)
+            if not it or not it.get("running"):
+                return None
+            if it.get("url"):
+                return it["url"]
+            if not it.get("web"):
+                return None
+        time.sleep(0.5)
+    return None
+
+
+def finder_message(res, url=None):
+    """One line for the notification after a successful Run with Slothmore."""
+    name = res.get("name") or "Project"
+    st = res.get("status")
+    where = (" at " + url) if url else ""
+    if st == "already_running":
+        return "%s is already running%s." % (name, where)
+    if st == "installing":
+        return "Installing dependencies for %s, then starting it." % name
+    if st == "needs_choice":
+        return res.get("detail") or "%s needs a choice in Slothmore first." % name
+    return "Started %s%s.%s" % (name, where, " Added to Pinned." if res.get("added") else "")
+
+
+def cmd_finder(argv):
+    """`slothmore finder [--install | --uninstall | --status]` and `slothmore finder run PATH...`"""
+    if argv and argv[0] == "run":
+        ap = argparse.ArgumentParser(prog="slothmore finder run",
+                                     description="Add files or folders to Slothmore and start them, like the Run button.")
+        ap.add_argument("paths", nargs="+")
+        ap.add_argument("--notify", action="store_true", help="report with macOS notifications and alerts (used by the Quick Action)")
+        ap.add_argument("--open", action="store_true", help="open the web page once the server is up")
+        args = ap.parse_args(argv[1:])
+
+        def report(ok, title, text):
+            if args.notify and IS_MAC:
+                (mac_notify if ok else mac_alert)(title, text)
+            (sys.stdout if ok else sys.stderr).write(text + "\n")
+
+        try:
+            port, token = _ensure_server()
+        except ApiError as e:
+            report(False, "Slothmore isn't running", str(e.payload.get("error")))
+            return 0 if args.notify else 2
+        failed = 0
+        for raw in args.paths:
+            path = os.path.abspath(os.path.expanduser(raw))
+            code, data = _client_request(port, token, "/api/finder/run", {"path": path})
+            if code != 200:
+                failed += 1
+                err = data.get("error")
+                title = "Nothing to run here" if err == "nothing_to_run" else "Couldn't run %s" % os.path.basename(path)
+                text = data.get("detail") or (err if err not in ("nothing_to_run", "not_found") else None) \
+                    or "Slothmore couldn't start %s." % os.path.basename(path)
+                if err == "nothing_to_run":
+                    text = "%s: %s" % (os.path.basename(path), text)
+                report(False, title, text)
+                continue
+            url = None
+            if data.get("status") in ("started", "already_running"):
+                url = (data.get("item") or {}).get("url") or _wait_for_url(port, token, data.get("id"))
+            report(True, data.get("name") or "Slothmore", finder_message(data, url))
+            if args.open and url:
+                _open_url(url)
+        return 0 if (args.notify or not failed) else 1
+
+    ap = argparse.ArgumentParser(
+        prog="slothmore finder",
+        description="Add \"%s\" to Finder's right-click menu (Quick Actions) on macOS." % FINDER_SERVICE_NAME)
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--install", action="store_true", help="install the Quick Action in ~/Library/Services")
+    g.add_argument("--uninstall", action="store_true", help="remove it")
+    g.add_argument("--status", action="store_true", help="show whether it is installed (default)")
+    ap.add_argument("--dest", default=None, help=argparse.SUPPRESS)  # write the bundle elsewhere (tests, packaging)
+    args = ap.parse_args([("--" + a) if a in ("install", "uninstall", "status") else a for a in argv])
+    try:
+        if args.install:
+            s = install_finder_action(args.dest)
+            print("Installed %s. In Finder, right-click a project folder or a file like index.html and choose "
+                  "Quick Actions > %s. If it isn't listed yet, turn it on in System Settings > General > "
+                  "Login Items & Extensions > Finder (or Keyboard > Keyboard Shortcuts > Services)." % (s["path"], FINDER_SERVICE_NAME))
+            return 0
+        if args.uninstall:
+            uninstall_finder_action(args.dest)
+            print("Removed %s." % finder_workflow_path(args.dest))
+            return 0
+    except ApiError as e:
+        sys.stderr.write(str(e.payload.get("error")) + "\n")
+        return 2
+    s = finder_status(args.dest)
+    print("Finder Quick Action: %s (%s)" % ("installed" if s["installed"] else "not installed", s["path"]))
+    return 0
+
+
 def cmd_open(argv, print_only=False):
     """`slothmore open` / `slothmore url`: sign in to an already running server (for example brew services)."""
     ap = argparse.ArgumentParser(prog="slothmore " + ("url" if print_only else "open"),
@@ -5798,11 +6282,14 @@ def main(argv=None):
         return cmd_open(argv[1:], print_only=argv[0] == "url")
     if argv and argv[0] == "menubar":
         return cmd_menubar(argv[1:])
+    if argv and argv[0] == "finder":
+        return cmd_finder(argv[1:])
     ap = argparse.ArgumentParser(
         prog="slothmore",
         description="Slothmore: a local dashboard that starts web servers and runs scripts from folders.",
         epilog="Subcommands: `slothmore open` opens a running dashboard signed in; "
-               "`slothmore url` prints its signed-in address; `slothmore menubar` shows the macOS menu bar icon.",
+               "`slothmore url` prints its signed-in address; `slothmore menubar` shows the macOS menu bar icon; "
+               "`slothmore finder --install` adds Run with Slothmore to Finder's right-click menu.",
     )
     ap.add_argument("--version", action="version", version="%(prog)s " + __version__)
     ap.add_argument(

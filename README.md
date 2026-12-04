@@ -338,6 +338,33 @@ Everything stays on your Mac:
 - No model is called.
 - Nothing about agents is read beyond the process table and the working folder path.
 
+## Dashboard
+
+The full window has a sidebar on the left and tabs along the top of each section.
+
+- **Overview:** **Summary** shows stat cards (projects, running now, runs this week, failed runs), a 14-day runs chart, **Running now** and recent runs. **Activity** lists recent runs with their trigger, status, duration and port. The numbers come from run history, which keeps the last 25 runs per project, so very busy projects undercount older days.
+- **Projects:** the cards, folders and type filters from earlier versions.
+- **Running:** what's running now, and the output panel.
+- **Groups**, **Ports** (all, Slothmore's own, web) and **Models** (local model servers and coding agents).
+- **Settings:** General, Notifications, Shortcuts and About.
+
+The section and tab you were on are remembered in the browser.
+
+## Run with Slothmore in Finder (macOS)
+
+Right-click a folder or file in Finder and choose **Quick Actions → Run with Slothmore** (or **Services → Run with Slothmore**). Slothmore adds it to **Pinned**, unless a watched folder already lists it, and starts it like the card's **Run** button. No browser tab opens; a notification tells you it started. If the server isn't running, it is started in the background.
+
+```bash
+slothmore finder --install     # add the Quick Action (also: Settings → General)
+slothmore finder --status
+slothmore finder --uninstall
+slothmore finder run PATH…     # the same from Terminal (--open also opens the page)
+```
+
+What runs: a folder runs as a project; `package.json`, `pyproject.toml`, `Makefile`, `Cargo.toml`, `go.mod` and similar files run their folder; a compose file runs `docker compose up`; scripts and pages (`.py`, `.sh`, `.js`, `.mjs`, `.cjs`, `.html`) run on their own, except an `index.html` beside a `package.json`, which runs the project. Anything else, for example a text file or an empty folder, shows "Nothing to run here" and is not added.
+
+If the item doesn't appear in the menu, turn it on in **System Settings → General → Login Items & Extensions → Extensions → Finder** (older macOS: **Keyboard → Keyboard Shortcuts → Services**). The Quick Action is a small Automator workflow in `~/Library/Services/Run with Slothmore.workflow` that calls `slothmore finder run`.
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |
