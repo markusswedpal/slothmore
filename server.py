@@ -45,7 +45,7 @@ except Exception:  # pragma: no cover - depends on the machine
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
-__version__ = "0.2.7"
+__version__ = "0.2.8"
 APP_NAME = "Slothmore"
 DEFAULT_PORT = 7777
 

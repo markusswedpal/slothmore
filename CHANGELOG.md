@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.2.7 (unreleased)
+## 0.2.8 (2026-12-05)
+
+### Changed
+- **Sticky sidebar.** The full-window dashboard no longer scrolls as one page. The side navigation stays in place at full height, and only the main content area scrolls.
+- **Fluid width.** The dashboard fills the window width, with no fixed or minimum width that causes a horizontal scrollbar. Cards, stat tiles and the overview grid reflow as the window gets narrower. Settings rows still use a comfortable maximum width for reading.
+
+## 0.2.7 (2026-12-04)
 
 ### Added
 - **Run with Slothmore in Finder.** A Finder Quick Action: right-click a folder or file, then **Quick Actions → Run with Slothmore**. Slothmore adds it to **Pinned** (unless a watched folder already lists it) and starts it the same way the card's **Run** button does. No browser tab opens. If the server isn't running, it is started in the background first. A notification confirms the start; if it's already running you're told so.
