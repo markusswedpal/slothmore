@@ -1,7 +1,9 @@
 /* 0.2.7 dashboard shell: sidebar sections, underline tabs, stat cards, chart, tables, settings rows.
    Same Nordic dark palette as app.css: near-black, white type and accents, green only for running. No italics. */
-.app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
-.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:20px;padding:22px 14px 18px;border-right:1px solid var(--border);background:var(--bg-elevated);overflow-y:auto}
+/* The shell fills the window: the sidebar stays put, only .main scrolls, and the content pane is minmax(0,1fr) so it can shrink without overflowing. */
+html,body{height:100%;overflow:hidden}
+.app{display:grid;grid-template-columns:240px minmax(0,1fr);height:100%;min-height:0;overflow:hidden}
+.side{position:sticky;top:0;align-self:stretch;height:100%;min-height:0;display:flex;flex-direction:column;gap:20px;padding:22px 14px 18px;border-right:1px solid var(--border);background:var(--bg-elevated);overflow-x:hidden;overflow-y:auto}
 .side .brand{padding:0 10px 6px;font-size:16px}
 .side .brand .mark{width:28px;height:28px;border-radius:7px}
 .side-nav{display:flex;flex-direction:column;gap:2px}
@@ -20,10 +22,11 @@
 .server-top{display:flex;align-items:center;gap:8px;font-weight:600}
 .side .server .mono{font-size:11.5px;color:var(--muted)}
 
-.main{min-width:0;padding:28px 36px 48px;display:flex;flex-direction:column;gap:20px;max-width:1500px}
+.main{min-width:0;width:100%;max-width:none;height:100%;overflow-x:hidden;overflow-y:auto;padding:28px 36px 48px;display:flex;flex-direction:column;gap:20px}
 .main header.top{align-items:flex-end}
 .main header.top h1{font-size:30px}
-.top-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.top-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0;justify-content:flex-end}
+.top-tools .search{flex:1 1 180px;min-width:0;max-width:320px}
 .top-tools .search [data-ico]{position:absolute;left:14px;top:50%;transform:translateY(-50%);line-height:0;pointer-events:none;display:inline-flex}
 #addBtn [data-ico],#newGroupBtn [data-ico]{display:inline-flex;margin-right:6px}
 .ico{flex:0 0 auto;vertical-align:-2px}
@@ -149,7 +152,7 @@ section.view{display:flex;flex-direction:column;gap:20px}
 
 @media (max-width:1280px){.proj-layout{grid-template-columns:minmax(0,1fr)}.proj-dock{position:static;order:-1}.proj-dock #out{max-height:240px}}
 @media (max-width:1100px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.ov-row{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:760px){.app{grid-template-columns:minmax(0,1fr)}.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--border)}.side-nav{flex-direction:row;flex-wrap:wrap}.side-label,.side .server{display:none}.main{padding:20px 16px}}
+@media (max-width:760px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.side{position:sticky;top:0;height:auto;max-height:none;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--border);overflow:visible}.side-nav{flex-direction:row;flex-wrap:wrap}.side-label,.side .server{display:none}.main{padding:20px 16px}}
 @media (prefers-reduced-motion:reduce){.switch,.switch::after,.cbar,.bar-tip{transition:none}}
 /* output panel when docked or full width */
 .proj-dock #term .bar>div:first-child{flex:1 1 100%}
@@ -158,4 +161,4 @@ section.view{display:flex;flex-direction:column;gap:20px}
 .proj-dock #reply label{flex:1 1 100%}
 #outputSlot #out{height:calc(100vh - 380px)}
 .top-tools .search [data-ico] svg{position:static;display:block}
-.top-tools .search input{padding-left:42px}
+.top-tools .search input{width:100%;min-width:0;padding-left:42px}
