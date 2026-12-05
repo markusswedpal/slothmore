@@ -249,5 +249,21 @@ class DashboardShellTests(unittest.TestCase):
         self.assertNotRegex(css, r"#(7b61ff|8b5cf6|6d28d9|f97316)", "no purple or orange from the concepts")
 
 
+    def test_shell_keeps_the_sidebar_and_fills_the_window(self):
+        css = (server.STATIC / "dash.css").read_text()
+        self.assertIn("position:sticky", css)
+        self.assertIn(".app{display:grid;grid-template-columns:240px minmax(0,1fr)", css)
+        self.assertIn("height:100%", css)
+        self.assertIn("overflow:hidden", css)
+        self.assertRegex(css, r"\.main\{[^}]*overflow-y:\s*auto")
+        self.assertRegex(css, r"\.main\{[^}]*width:\s*100%")
+        self.assertNotIn("max-width:1500px", css)
+        self.assertNotIn("min-height:100vh", css)
+        # sidebar stays a column until a very narrow window; at 900px it is still sticky
+        self.assertIn("@media (max-width:760px)", css)
+        self.assertIn("@media (max-width:1100px)", css)
+
+
+
 if __name__ == "__main__":
     unittest.main()
