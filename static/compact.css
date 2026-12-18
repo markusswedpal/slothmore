@@ -3,21 +3,24 @@
 :root{
   --bg:#0B0B0C;--raised:#141416;--raised-hi:#1A1A1D;--sel:rgba(255,255,255,.06);
   --border:rgba(255,255,255,.07);--border-strong:rgba(255,255,255,.13);
-  --ink:#FFFFFF;--ink-2:#E4E4E7;--muted:#8F8F96;--faint:#5E5E64;
+  --ink:#FFFFFF;--ink-2:#E4E4E7;--muted:#A1A1A8;--faint:#898990;
   --run:#3DDC84;--amber:#F2C14E;--danger:#FF7A6B;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI","Helvetica Neue",Arial,sans-serif;
   --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{color-scheme:dark}
 html,body{margin:0;background:var(--bg);color:var(--ink)}
 body{font:13px/1.4 var(--font);font-weight:400;font-style:normal;letter-spacing:0;-webkit-font-smoothing:antialiased;overflow:hidden}
 button,input{font:inherit;color:inherit;font-style:normal}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
 /* Menu bar quick panel: the native window is transparent, so the rounded card and its hairline border are drawn here. */
 html.in-panel,html.in-panel body{background:transparent}
 html.in-panel .qp{max-width:none;border-radius:12px;border:1px solid rgba(255,255,255,.10);overflow:hidden}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .qp{width:100%;max-width:440px;display:flex;flex-direction:column;max-height:600px;background:var(--bg)}
+html:not(.in-panel) .qp{max-height:min(600px,100dvh)}
 
 /* header: mark, search, enter hint */
 .qp-top{display:flex;align-items:center;gap:12px;padding:16px 16px 14px}
@@ -32,7 +35,18 @@ html.in-panel .qp{max-width:none;border-radius:12px;border:1px solid rgba(255,25
 .qp-status.ok{color:var(--run);border-color:rgba(61,220,132,.32)}
 
 /* list */
-.qp-body{overflow-y:auto;padding:0 8px 10px;flex:1 1 auto;min-height:40px;border-top:1px solid var(--border)}
+.qp-body{overflow-y:auto;padding:0 8px 10px;flex:1 1 auto;min-height:40px}
+#perfSummary{
+  display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin-top:10px;padding:0 10px;
+  border:1px solid var(--border);border-radius:8px;background:var(--raised);color:var(--muted);
+  font-size:12px;text-align:left;white-space:nowrap;cursor:pointer;
+}
+#perfSummary:hover{background:var(--raised-hi);border-color:var(--border-strong)}
+#perfSummary b{font:500 12px var(--mono);color:var(--ink)}
+#perfSummary .perf-svg{flex:1;min-width:0;height:24px}
+#perfSummary .perf-idle{flex:1}
+#perfSummary .perf-pill{padding:2px 6px;font-size:11.5px}
+#perfDetail{padding-top:10px}
 .qp-sec{margin:14px 0 4px;padding:0 10px;display:flex;align-items:baseline;gap:8px;
   font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .qp-sec .n{color:var(--faint);letter-spacing:0;font-variant-numeric:tabular-nums}
@@ -62,7 +76,7 @@ html.in-panel .qp{max-width:none;border-radius:12px;border:1px solid rgba(255,25
 .qb.danger:hover{background:rgba(255,122,107,.08);border-color:rgba(255,122,107,.4);color:var(--danger)}
 .qb.ghost{border-color:transparent;background:transparent;color:var(--muted)}
 .qb.ghost:hover{color:var(--ink);background:rgba(255,255,255,.05)}
-.qb kbd{border:0;padding:0;font-size:10px;opacity:.6}
+.qb kbd{border:0;padding:0;font-size:10px}
 .chev{width:10px;color:var(--faint);flex:0 0 10px;text-align:center;font-size:10px}
 .sub-ports{margin:0 0 6px 32px;display:flex;flex-wrap:wrap;gap:4px}
 .pchip{font-family:var(--mono);font-size:11px;padding:1px 7px;border-radius:5px;border:1px solid var(--border);color:var(--ink-2);text-decoration:none;cursor:pointer;background:transparent}
@@ -81,9 +95,9 @@ html.in-panel .qp{max-width:none;border-radius:12px;border:1px solid rgba(255,25
 .qp-ai .aichip .m{color:var(--muted)}
 
 /* footer */
-.qp-foot{display:flex;align-items:center;gap:2px;padding:8px 8px;border-top:1px solid var(--border);background:transparent}
+.qp-foot{display:flex;align-items:center;gap:2px;padding:8px;border-top:1px solid var(--border);background:transparent;flex-wrap:wrap}
 .qp-spacer{flex:1}
-.qp-foot .qb{padding:0 8px}
+.qp-foot .qb{padding:0 5px;min-height:30px}
 .qb.full{color:var(--ink);border-color:var(--border-strong);background:transparent}
 .qb.full:hover{border-color:rgba(255,255,255,.3);background:rgba(255,255,255,.06)}
 .qp-foot .qb.danger{border-color:transparent}
@@ -98,15 +112,24 @@ html.in-panel .qp{max-width:none;border-radius:12px;border:1px solid rgba(255,25
 .qp-empty-acts .qb{height:32px;justify-content:center;padding:0 12px}
 
 /* 0.2.7: underline tabs with counts, dooicons in rows, section labels and the footer */
-.qp-tabs{display:flex;gap:20px;padding:0 16px;border-bottom:1px solid var(--border)}
-.qt{position:relative;border:0;background:transparent;padding:4px 0 10px;color:var(--muted);font-size:12.5px;font-weight:500;cursor:pointer}
+.qp-tabs{display:flex;gap:16px;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:none;flex:none}
+.qt{position:relative;border:0;background:transparent;padding:4px 0 10px;color:var(--muted);font-size:12.5px;font-weight:500;cursor:pointer;white-space:nowrap}
 .qt:hover{color:var(--ink)}
 .qt[aria-selected="true"]{color:var(--ink)}
-.qt[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--ink)}
+.qt[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:var(--ink)}
 .qt-n{font-family:var(--mono);font-size:10.5px;color:var(--faint);margin-left:2px}
 .qt-n.live{color:var(--run)}
-.qp-body{border-top:0}
 .qp-sec .ico{color:var(--muted);margin-right:2px;align-self:center}
 .qb .ico{flex:0 0 auto}
 .qb{display:inline-flex;align-items:center;justify-content:center;gap:5px}
 .qp-foot [data-ico]{display:inline-flex}
+@media (max-width:409px){
+  .qp-tabs{gap:10px;padding:0 12px}
+  .qp-foot kbd{display:none}
+  #perfSummary{gap:6px}
+}
+@media (max-width:359px){
+  .qp-foot .qb{padding:0 4px}
+  .qp-foot [data-ico]{display:none}
+  #perfSummary .perf-svg{display:none}
+}

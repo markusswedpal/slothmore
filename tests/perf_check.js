@@ -2,7 +2,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const src = fs.readFileSync(path.join(__dirname, "..", "static", "perf.js"), "utf8");
-const fn = new Function("ico", src + "\nreturn { perfCardHtml, perfBytes, perfUp, perfSpark, perfLabel };");
+const fn = new Function("ico", src + "\nreturn { perfCardHtml, perfSummaryHtml, perfBytes, perfUp, perfSpark, perfLabel };");
 const api = fn(() => "<svg class=\"ico\"></svg>");
 
 assert.strictEqual(api.perfBytes(1536), "1.5 KB");
@@ -18,6 +18,8 @@ const empty = api.perfCardHtml({ empty: true, servers: [] }, "full");
 assert.match(empty, /No servers running/);
 assert.match(empty, /perf-empty/);
 assert.doesNotMatch(empty, /<polyline/);
+assert.match(api.perfSummaryHtml(null), /Loading performance/);
+assert.match(api.perfSummaryHtml({ servers: [] }), /No servers running/);
 
 const hist = [];
 for (let i = 0; i < 12; i++) hist.push({ t: i, cpu: 10 + Math.sin(i) * 4, rss: 1000000 + i * 50000 });
@@ -44,9 +46,18 @@ assert.match(full, /Up for 1m/);
 
 const compact = api.perfCardHtml(data, "compact");
 assert.match(compact, /perf-compact/);
+assert.match(compact, /site/);
 assert.doesNotMatch(compact, /data-perf-item=/);
 const sparks = compact.match(/<svg /g) || [];
 assert.ok(sparks.length >= 1 && sparks.length < (full.match(/<svg /g) || []).length, "compact chart is the short version");
+
+// The All tab keeps the aggregate readings but never grows with the server list.
+const summary = api.perfSummaryHtml(data);
+assert.match(summary, /22\.5%/);
+assert.match(summary, /40 MB/);
+assert.match(summary, /Busy/);
+assert.match(summary, /<polyline /);
+assert.doesNotMatch(summary, /site|pulse|perf-srv/);
 
 const waiting = api.perfSpark([{ cpu: 1 }], "cpu", "cpu");
 assert.match(waiting, /Waiting for samples/);

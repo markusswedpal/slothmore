@@ -93,6 +93,17 @@ function perfPill(level) {
   return '<span class="perf-pill ' + lv + '"><span class="perf-dot" aria-hidden="true"></span>' + perfLabel(lv) + "</span>";
 }
 
+function perfSummaryHtml(data) {
+  const arrow = ico("chevron-right", 13);
+  if (!data || !data.servers.length) {
+    return ico("activity", 15) + '<span class="perf-idle">' + (data ? "No servers running" : "Loading performance…") + "</span>" + arrow;
+  }
+  const agg = data.aggregate;
+  return '<span>CPU <b>' + (Number(agg.cpu) || 0).toFixed(1) + "%</b></span>" +
+    perfSpark(agg.history, "cpu", "cpu") + '<span>Memory <b>' + perfBytes(agg.rss) + "</b></span>" +
+    perfPill(agg.pressure) + arrow;
+}
+
 function perfCardHtml(data, mode) {
   data = data || {};
   const compact = mode === "compact";

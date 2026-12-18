@@ -97,14 +97,15 @@ function healthInner(it, short) {
     (h.procs > 1 ? "<span>" + h.procs + " procs</span>" : "");
 }
 function updateHealth() {
-  document.querySelectorAll("[data-health-for]").forEach((el) => {
+  document.querySelectorAll("section.view:not([hidden]) [data-health-for]").forEach((el) => {
     const it = S.items.find((x) => x.id === el.dataset.healthFor);
     if (it && it.running) el.innerHTML = healthInner(it, el.dataset.short === "1");
   });
 }
 setInterval(() => {
+  if (document.hidden) return;
   const now = Date.now() / 1000;
-  document.querySelectorAll("[data-since]").forEach((el) => { el.textContent = fmtDur(now - Number(el.dataset.since)); });
+  document.querySelectorAll("section.view:not([hidden]) [data-since]").forEach((el) => { el.textContent = fmtDur(now - Number(el.dataset.since)); });
 }, 1000);
 
 // ---------------------------------------------------------------- notifications (browser + in-page)
@@ -560,8 +561,14 @@ function syncIdleToggle() {
   }
 }
 
-function render() {
-  // sidebar
+function render(view) {
+  if (S.port) $("#serverInfo").textContent = "127.0.0.1:" + S.port + " · local only";
+  if (view === "projects") renderProjects();
+  if (view === "groups") renderGroups();
+  if (view === "running") renderRunning();
+}
+
+function renderSources() {
   const total = listedCount();
   let nav = '<li><button type="button" data-src="all" aria-current="' + (S.source === "all") + '"><span>Everything</span><span class="count">' + total + '</span></button></li>';
   S.watch.forEach((w) => {
@@ -571,7 +578,9 @@ function render() {
   const pinnedListed = S.items.filter((i) => i.source === "pinned" && passesRunnableFilter(i, showNonRunnable)).length;
   nav += '<li><button type="button" data-src="pinned" aria-current="' + (S.source === "pinned") + '"><span><span>Pinned</span><span class="sub">Handpicked</span></span><span class="count">' + pinnedListed + '</span></button></li>';
   $("#nav").innerHTML = nav;
-  $("#serverInfo").textContent = "127.0.0.1:" + S.port + " · local only";
+}
+
+function renderGroups() {
   $("#groupNav").innerHTML = S.groups.length ? S.groups.map((g) => {
     const st = g.status;
     let sub = g.running + "/" + g.total + " running · " + g.names.join(", ");
@@ -586,7 +595,10 @@ function render() {
       '<button type="button" class="icon-btn" data-group-act="stop" data-gid="' + esc(g.id) + '" title="Stop all" aria-label="Stop all in ' + esc(g.name) + '">' + STOP + "</button>" +
       '</div></div><div class="grp-sub' + subCls + '">' + esc(sub) + "</div></div>";
   }).join("") : '<p class="form-note">Start a frontend and backend together.</p>';
+}
 
+function renderProjects() {
+  renderSources();
   // chips
   const kinds = [["all", "All"], ["web", "Web"], ["python", "Python"], ["node", "Node"], ["scripts", "Scripts"], ["docker", "Docker"], ["ai", "AI"]];
   $("#chips").innerHTML = kinds.map((k) => '<button type="button" class="chip" data-kind="' + k[0] + '" aria-pressed="' + (S.kind === k[0]) + '">' + k[1] + "</button>").join("");
@@ -631,7 +643,9 @@ function render() {
   const fa = $("#foldAll");
   if (fa) { fa.textContent = foldAllLabel(); fa.hidden = !visibleCardIds().length && !anyFolded(); }
   syncIdleToggle();
+}
 
+function renderRunning() {
   // running list (running first, then stopped/finished from this session)
   const active = S.items.filter((i) => i.running);
   const recent = S.items.filter((i) => !i.running && i.has_run);
@@ -771,13 +785,13 @@ function buildStartBody(id) {
   const it = S.items.find((x) => x.id === id);
   const body = {};
   if (it && it.supports_args) {
-    const inp = document.querySelector('input[data-args-for="' + CSS.escape(id) + '"]');
+    const inp = document.querySelector('section.view:not([hidden]) input[data-args-for="' + CSS.escape(id) + '"]');
     const args = inp ? inp.value : getArgs(it);
     S.argsDraft[id] = args;
     body.args = args;
   }
   if (it && it.static) {
-    const sel = document.querySelector('select[data-html-pick="' + CSS.escape(id) + '"]');
+    const sel = document.querySelector('section.view:not([hidden]) select[data-html-pick="' + CSS.escape(id) + '"]');
     if (sel) body.html_file = sel.value;
     else if (it.html_file) body.html_file = it.html_file;
   }
@@ -1453,7 +1467,6 @@ async function installAndRunItem(id) {
 $("#yes").onclick = () => send("y\n");
 $("#no").onclick = () => send("n\n");
 $("#reply").onsubmit = (e) => { e.preventDefault(); const v = $("#replyText").value; $("#replyText").value = ""; send(v + "\n"); };
-$("#q").oninput = (e) => { S.q = e.target.value.trim(); render(); };
 
 // ---------------------------------------------------------------- add dialog / pin / watch
 const dlg = $("#dlg");
@@ -1811,6 +1824,11 @@ function agentRow(a) {
 }
 function renderAI() {
   const { live, agents, d } = aiCounts();
+  const count = $("#sideCountModels");
+  if (count && AI.data) {
+    count.textContent = live.length;
+    count.classList.toggle("live", live.length > 0);
+  }
   const runners = d.agents.filter((a) => a.model);
   const nav = $("#aiNav");
   if (nav) {
