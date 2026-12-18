@@ -675,8 +675,31 @@ dialog{box-shadow:0 24px 64px rgba(0,0,0,.6);background:#141416}
    ------------------------------------------------------------------ */
 .chips-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .chips-bar .chips{flex:1 1 auto}
+.chips-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .btn.fold-all{min-height:34px;padding:0 12px;font-size:12px;color:var(--muted)}
 .btn.fold-all:hover{color:var(--ink)}
+.idle-toggle{
+  display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 12px 0 8px;
+  border:1px solid var(--border-strong);border-radius:999px;background:transparent;
+  color:var(--muted);font-size:12.5px;font-weight:500;font-style:normal;
+}
+.idle-toggle:hover{color:var(--ink);background:rgba(255,255,255,.04)}
+.idle-toggle[aria-pressed="true"]{color:var(--ink);background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.45)}
+.idle-toggle .knob{
+  position:relative;width:32px;height:18px;border-radius:999px;flex:0 0 auto;
+  border:1px solid var(--border-strong);background:rgba(255,255,255,.08);
+}
+.idle-toggle .knob::after{
+  content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;
+  background:var(--muted);transition:transform .15s ease,background .15s ease;
+}
+.idle-toggle[aria-pressed="true"] .knob{background:var(--ink);border-color:var(--ink)}
+.idle-toggle[aria-pressed="true"] .knob::after{transform:translateX(14px);background:#0B0B0C}
+.idle-count{
+  font-family:var(--mono);font-size:11px;font-weight:500;color:var(--ink);
+  background:rgba(255,255,255,.08);border-radius:999px;padding:1px 7px;
+  font-variant-numeric:tabular-nums;
+}
 .fold-btn{
   flex:0 0 auto;width:24px;height:24px;margin:0 -2px 0 -6px;padding:0;border:0;border-radius:6px;
   display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--muted);
@@ -689,7 +712,9 @@ dialog{box-shadow:0 24px 64px rgba(0,0,0,.6);background:#141416}
 .card .card-head > .title{flex:1 1 auto}
 .card-body{display:flex;flex-direction:column;gap:12px;flex:1 1 auto;min-width:0}
 
-/* folded card: one calm row with name, state and the main action */
+/* folded card: one calm row with name, state and the main action. The row itself toggles; buttons do not. */
+.card{cursor:pointer}
+.card :is(input,textarea){cursor:text}
 .card.collapsed{align-self:start;padding:10px 12px 10px 14px;gap:0}
 .card.collapsed .c-row{display:flex;align-items:center;gap:10px;min-width:0;min-height:32px}
 .card.collapsed .c-ico{display:inline-flex;color:var(--muted);opacity:.7;flex:0 0 auto}
@@ -716,5 +741,6 @@ section.group.folded .fold-path{margin-left:auto;font-size:11.5px;color:var(--mu
 .card.fold-flash .card-body,.card.fold-flash.collapsed .c-row,section.group.fold-flash .group-body,section.group.fold-flash.folded .head{animation:fold-in .2s ease-out}
 @media (prefers-reduced-motion:reduce){
   .fold-btn .chev-ico{transition:none}
+  .idle-toggle .knob::after{transition:none}
   .card.fold-flash .card-body,.card.fold-flash.collapsed .c-row,section.group.fold-flash .group-body,section.group.fold-flash.folded .head{animation:none}
 }

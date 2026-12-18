@@ -163,6 +163,7 @@ A folder with `compose.yaml`, `compose.yml`, `docker-compose.yaml` or `docker-co
 ### Subfolders, monorepos and loose files
 
 - **Nested projects:** a subfolder that has nothing runnable of its own is searched further down, by default **3 levels** deep. Runnable folders found there become cards under a small heading with their path (for example `clients/beta/`), and the card shows the relative path under its name. Change the depth (1–6) per watched folder with the **Depth** dropdown in the section header. A watched folder is searched in at most 600 folders. `node_modules`, `__pycache__`, `venv`, `env`, `dist`, `build` and hidden folders are skipped.
+- **Folders with no run command** are still scanned (a direct child with nothing to run keeps its "No run command found" card, and the same applies to a pin). The Projects view hides those until you turn on **Show folders with no run command**, next to the type filters. The switch shows how many are hidden. The choice is remembered in the browser and stays put when the list refreshes. A folder that needs a picker, or whose tool is missing, stays visible: a run command was detected.
 - **Monorepos:** a folder with `workspaces` in `package.json`, `pnpm-workspace.yaml`, or `apps/*` and `packages/*` gets one card per workspace package that has something to run. They're grouped under the repo name with a **monorepo** badge. Packages with nothing to run (for example a shared `ui` library) are left out.
 - **Loose files:** `.py`, `.sh`, `.js`, `.mjs` and `.html` files lying directly in a watched folder become cards too. Turn this off with the **Loose files** switch in the section header.
 
@@ -343,7 +344,7 @@ Everything stays on your Mac:
 The full window has a sidebar on the left and tabs along the top of each section.
 
 - **Overview:** **Summary** shows stat cards (projects, running now, runs this week, failed runs), a 14-day runs chart, **Running now** and recent runs. **Activity** lists recent runs with their trigger, status, duration and port. The numbers come from run history, which keeps the last 25 runs per project, so very busy projects undercount older days.
-- **Projects:** the cards, folders and type filters from earlier versions.
+- **Projects:** watched folders and pins. Cards start collapsed (name, running status, and Stop, Install and run, Start or Run). Click a card to expand the command, args and the rest; click it again to collapse it. The button on the row does not expand or collapse the card. What you expand is remembered. **Show folders with no run command** reveals folders with nothing detected to run, and shows how many are hidden. **Expand all** / **Collapse all** sits beside it.
 - **Running:** what's running now, and the output panel.
 - **Groups**, **Ports** (all, Slothmore's own, web) and **Models** (local model servers and coding agents).
 - **Settings:** General, Notifications, Shortcuts and About.

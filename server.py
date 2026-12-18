@@ -2271,6 +2271,7 @@ def public(it, cfg=None):
         "restart_count": RESTART_COUNTS.get(it["id"], 0),
         "auto_restart_status": run.auto_restart_status if run else None,
         "error": it["error"],
+        "detected": bool(it.get("detected")),
         "startable": bool((it["cmd"] or it["static"]) and not it.get("missing_tool") and not it.get("needs_choice")),
         "running": alive,
         "has_run": bool(run),

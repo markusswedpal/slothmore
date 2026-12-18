@@ -25,14 +25,18 @@ class FoldStaticTests(unittest.TestCase):
         cls.html = (server.STATIC / "index.html").read_text()
 
     def test_fold_all_control_next_to_filters(self):
-        bar = self.html.split('<div class="chips-bar">')[1].split("</div>\n    </div>")[0]
+        bar = self.html.split('<div class="chips-bar">')[1].split('<div id="sections"')[0]
         self.assertIn('id="chips"', bar)
-        self.assertIn('id="foldAll"', self.html)
+        self.assertIn('id="foldAll"', bar)
+        self.assertIn('id="showIdle"', bar)
         self.assertIn('type="button"', self.html.split('id="foldAll"')[0].rsplit("<button", 1)[1])
+        self.assertIn("Cards start collapsed", self.js)
 
     def test_state_saved_in_local_storage(self):
         self.assertIn('const FOLD_KEY = "slothmore.collapsed"', self.js)
         self.assertIn("localStorage.setItem(FOLD_KEY", self.js)
+        self.assertIn("return v !== 0 && v !== false", self.js)
+        self.assertIn("clickTogglesCard(e.target)", self.js)
 
     def test_toggles_are_accessible_buttons(self):
         self.assertIn('class="fold-btn" data-fold-', self.js)

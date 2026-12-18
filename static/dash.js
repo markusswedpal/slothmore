@@ -5,7 +5,7 @@
 
 const VIEWS = {
   overview: { title: "Overview", sub: "What Slothmore is running and what ran lately.", tabs: [["summary", "Summary"], ["activity", "Activity"]] },
-  projects: { title: "Projects", sub: "Click Start or Run on a card. Output shows up on the right.", tabs: null },
+  projects: { title: "Projects", sub: "Cards start collapsed. Click a card to expand it. Start and Run stay on the row.", tabs: null },
   running: { title: "Running", sub: "Everything Slothmore started in this session.", tabs: [["now", "Running now"], ["output", "Output"]] },
   groups: { title: "Groups", sub: "Start, stop or restart several projects together.", tabs: null },
   ports: { title: "Ports", sub: "Listening TCP ports on this machine.", tabs: [["all", "All ports"], ["ours", "Started by Slothmore"], ["web", "Web pages"]] },
@@ -89,7 +89,7 @@ document.addEventListener("click", (e) => {
 function dashCounts() {
   const running = S.items.filter((i) => i.running).length;
   const set = (id, v, live) => { const el = document.getElementById(id); if (el) { el.textContent = v; el.classList.toggle("live", !!live); } };
-  set("sideCountProjects", S.items.length);
+  set("sideCountProjects", typeof listedCount === "function" ? listedCount() : S.items.length);
   set("sideCountRunning", running, running > 0);
   set("sideCountGroups", (S.groups || []).length);
   if (AI.data) { const n = (AI.data.servers || []).filter((s) => s.running).length; set("sideCountModels", n, n > 0); }
@@ -196,11 +196,12 @@ function renderOverview() {
   const ov = D.ov;
   const running = S.items.filter((i) => i.running).length;
   const startable = S.items.filter((i) => i.startable).length;
+  const listed = typeof listedCount === "function" ? listedCount() : S.items.length;
   const ports = Ports.data ? (Ports.data.ports || []) : null;
   const ours = ports ? ports.filter((p) => p.ours || p.item_name).length : 0;
   $("#ovStats").innerHTML =
-    statCard("folder-default", "Projects", S.items.length, esc(startable + " ready to start"), { go: "projects" }) +
-    statCard("play-circle", "Running now", running, running ? esc("of " + S.items.length + " projects") : "Nothing running", { live: running > 0, go: "running" }) +
+    statCard("folder-default", "Projects", listed, esc(startable + " ready to start"), { go: "projects" }) +
+    statCard("play-circle", "Running now", running, running ? esc("of " + listed + " projects") : "Nothing running", { live: running > 0, go: "running" }) +
     statCard("globe-network", "Ports in use", ports ? ports.length : "–", ports ? esc(ours + " from your projects") : "Checking…", { go: "ports" }) +
     statCard("folder-open", "Folders watched", S.watch.length, esc(S.pinned + " pinned"), { go: "projects" });
   $("#ovRunning").innerHTML = runningCard();

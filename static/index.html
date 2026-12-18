@@ -92,7 +92,14 @@
           </section>
     <div class="chips-bar">
       <div class="chips" role="group" aria-label="Filter by type" id="chips"></div>
-      <button type="button" class="btn ghost fold-all" id="foldAll" title="Fold or unfold every card shown">Collapse all</button>
+      <div class="chips-tools">
+        <button type="button" class="idle-toggle" id="showIdle" aria-pressed="false" title="Show folders that have no detected run command">
+          <span class="knob" aria-hidden="true"></span>
+          <span id="showIdleText">Show folders with no run command</span>
+          <span class="idle-count" id="showIdleCount" hidden></span>
+        </button>
+        <button type="button" class="btn ghost fold-all" id="foldAll" title="Fold or unfold every card shown">Expand all</button>
+      </div>
     </div>
           <div id="sections" style="display:flex;flex-direction:column;gap:28px"></div>
         </div>
