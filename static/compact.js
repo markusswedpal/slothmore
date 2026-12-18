@@ -6,7 +6,7 @@ const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 const NATIVE = (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.slothmore) || null;
 // In the menu bar panel the window itself is transparent; the page draws the rounded dark card and its border (compact.css).
 if (NATIVE) document.documentElement.classList.add("in-panel");
-const Q = { tab: (function () { try { return localStorage.getItem("slothmore.qpTab") || "all"; } catch (_) { return "all"; } })(), items: [], watch: [], pinned: 0, ports: [], ai: { servers: [], agents: [] }, perf: null, q: "", rows: [], sel: 0, open: {}, confirm: null, busy: false, timer: null, statusTimer: null };
+const Q = { tab: (function () { try { return localStorage.getItem("slothmore.qpTab") || "all"; } catch (_) { return "all"; } })(), items: [], watch: [], pinned: 0, ports: [], ai: { servers: [], agents: [] }, perf: null, perfError: false, q: "", rows: [], sel: 0, open: {}, confirm: null, ready: false, statusTimer: null };
 
 // Messages to the menu bar helper (WKScriptMessageHandler "slothmore"). In a browser tab we fall back to plain web behaviour.
 function native(action, extra) {
@@ -37,12 +37,9 @@ window.slothmorePicked = async function (mode, path) {
   status("Adding folder…");
   const r = await api(url, "POST", { path });
   if (!r.ok) { status(r.data.detail || r.data.error || "Could not add that folder.", "err"); return; }
-  Q.items = r.data.items || [];
-  Q.watch = r.data.watch || [];
-  Q.pinned = r.data.pinned || 0;
+  applyItems(r);
   const name = path.replace(/\/+$/, "").split("/").pop() || path;
   status((mode === "watch" ? "Watching " : "Added ") + name + ".", "ok");
-  render();
 };
 function closePanel() { native("close"); }
 function quitHelper() { if (!native("quit")) status("Quit closes the menu bar helper; this is a browser tab.", "info"); }
@@ -68,17 +65,46 @@ function status(text, kind) {
 }
 
 // ------------------------------------------------------------------ data
-async function refresh() {
-  const [it, po, ai, pf] = await Promise.all([api("/api/items"), api("/api/ports"), api("/api/ai"), api("/api/perf")]);
-  Q.perf = pf.ok ? pf.data : Q.perf;
+// Showing the native panel can also fire visibilitychange. Share each outstanding
+// request, without making the project actions wait for port or model discovery.
+const pending = new Map();
+function poll(path, apply) {
+  if (!pending.has(path)) {
+    pending.set(path, api(path).then(apply).finally(() => pending.delete(path)));
+  }
+  return pending.get(path);
+}
+function applyItems(it) {
   if (it.status === 401) { status("Signed out. Run `slothmore open` in Terminal, then reopen the panel.", "err"); return; }
   if (!it.ok) { status(it.data.error || "Can't load projects.", "err"); return; }
   Q.items = it.data.items || [];
   Q.watch = it.data.watch || [];
   Q.pinned = it.data.pinned || 0;
-  Q.ports = po.ok ? (po.data.ports || []) : [];
-  Q.ai = ai.ok ? { servers: ai.data.servers || [], agents: ai.data.agents || [] } : { servers: [], agents: [] };
+  Q.ready = true;
   render();
+}
+function refreshPerf() {
+  return poll("/api/perf", (pf) => {
+    Q.perf = pf.ok ? pf.data : null;
+    Q.perfError = !pf.ok;
+    renderPerf(true);
+  });
+}
+function refresh() {
+  return Promise.all([
+    poll("/api/items", applyItems),
+    poll("/api/ports", (po) => {
+      Q.ports = po.ok ? (po.data.ports || []) : [];
+      if (Q.ready) renderRows();
+    }),
+    poll("/api/ai", (ai) => {
+      Q.ai = ai.ok ? { servers: ai.data.servers || [], agents: ai.data.agents || [] } : { servers: [], agents: [] };
+      renderAi();
+      if (Q.q) renderRows();
+      fit();
+    }),
+    refreshPerf(),
+  ]);
 }
 
 // ------------------------------------------------------------------ search + model
@@ -141,12 +167,13 @@ function buildRows() {
     .filter((r) => r.s > 0).sort((a, b) => b.s - a.s);
   sections.push({ title: "Ports", rows: ports.slice(0, (q || Q.tab !== "all") ? 30 : 5), more: Math.max(0, ports.length - ((q || Q.tab !== "all") ? 30 : 5)), empty: q ? "" : "No listening ports." });
 
+  if (!q) return sections;
   const ai = Q.ai.servers.filter((s) => s.running).map((s) => ({ kind: "ai", id: s.id, s: best(q, s.name, ":" + s.port, ...(s.models || []).map((m) => m.name)), srv: s }));
   const agentsBy = new Map();
   for (const a of Q.ai.agents) { const k = a.name || a.key; agentsBy.set(k, (agentsBy.get(k) || []).concat([a])); }
   for (const [name, list] of agentsBy) ai.push({ kind: "agent", id: "agent:" + name, s: best(q, name, ...list.map((a) => a.item_name || a.cwd || "")), name, list });
   // Without a query the AI summary lives in the strip above the footer; searching lists the matches as rows.
-  if (q) sections.push({ title: "AI models & agents", rows: ai.filter((r) => r.s > 0), empty: "" });
+  sections.push({ title: "AI models & agents", rows: ai.filter((r) => r.s > 0), empty: "" });
   return sections;
 }
 
@@ -156,24 +183,23 @@ const ICON_RESTART = ico("refresh", 13);
 const ICON_PLAY = ico("play-small", 12);
 
 function rowHtml(r, idx) {
-  const sel = idx === Q.sel ? " sel" : "";
   const a = (act, label, cls, title) => '<button type="button" class="qb ' + (cls || "") + '" data-act="' + act + '" data-i="' + idx + '"' + (title ? ' title="' + esc(title) + '"' : "") + ">" + label + "</button>";
   if (r.kind === "run") {
     const i = r.it, sub = [i.compose ? "Docker" : "", i.url ? host(i.url) : (i.port ? ":" + i.port : ""), i.started_at ? "up " + ago(i.started_at).replace(" ago", "") : "", i.prompt ? "waiting for input" : ""].filter(Boolean).join(" · ");
-    return '<div class="row running' + sel + '" role="option" data-i="' + idx + '"><span class="dot on"></span><span class="r-main"><span class="r-name">' + esc(i.name) + '</span><span class="r-sub">' + esc(sub || i.run_cmd || "") + '</span></span><span class="r-acts">' +
+    return '<div class="row running" role="option" data-i="' + idx + '"><span class="dot on"></span><span class="r-main"><span class="r-name">' + esc(i.name) + '</span><span class="r-sub">' + esc(sub || i.run_cmd || "") + '</span></span><span class="r-acts">' +
       (i.url ? a("open", ICON_OPEN, "", "Open " + i.url) : "") + a("restart", ICON_RESTART, "", "Restart") + a("stop", "Stop", "danger") + "</span></div>";
   }
   if (r.kind === "proj") {
     const i = r.it, sub = [i.source === "pinned" ? "pinned" : "", i.last_run ? "ran " + ago(i.last_run.started) : "", i.run_cmd || i.cmd || "",
       i.compose && i.compose.ports && i.compose.ports.length ? i.compose.ports.slice(0, 3).map((p) => ":" + p.port).join(" ") : ""].filter(Boolean).join(" · ");
     const startLbl = (i.deps_missing && i.install_cmd && !i.install_missing_tool) ? "Install and run" : "Start";
-    return '<div class="row' + sel + '" role="option" data-i="' + idx + '"><span class="dot"></span><span class="r-main"><span class="r-name">' + esc(i.name) + '</span><span class="r-sub">' + esc(sub) + '</span></span><span class="r-acts">' + a("start", (startLbl === "Start" ? ICON_PLAY : "") + startLbl, "primary") + "</span></div>";
+    return '<div class="row" role="option" data-i="' + idx + '"><span class="dot"></span><span class="r-main"><span class="r-name">' + esc(i.name) + '</span><span class="r-sub">' + esc(sub) + '</span></span><span class="r-acts">' + a("start", (startLbl === "Start" ? ICON_PLAY : "") + startLbl, "primary") + "</span></div>";
   }
   if (r.kind === "port") {
     const g = r.g, n = g.ports.length, open = !!Q.open[g.key];
     const name = g.item_name || g.command || "unknown process";
     const sub = [g.item_name && g.command ? g.command : "", "PID " + (g.pid || "?"), n === 1 ? ":" + g.ports[0].port : n + " ports", g.can_stop ? "" : (g.ours ? "this Slothmore" : (g.user ? g.user : ""))].filter(Boolean).join(" · ");
-    let h = '<div class="row' + sel + '" role="option" data-i="' + idx + '"><span class="chev" data-act="toggle" data-i="' + idx + '">' + (n > 1 ? (open ? "▾" : "▸") : "") + '</span><span class="r-main"><span class="r-name">' + esc(name) + (g.ours ? '<span class="badge">this</span>' : "") + '</span><span class="r-sub">' + esc(sub) + '</span></span><span class="r-acts">' +
+    let h = '<div class="row" role="option" data-i="' + idx + '"><span class="chev" data-act="toggle" data-i="' + idx + '">' + (n > 1 ? (open ? "▾" : "▸") : "") + '</span><span class="r-main"><span class="r-name">' + esc(name) + (g.ours ? '<span class="badge">this</span>' : "") + '</span><span class="r-sub">' + esc(sub) + '</span></span><span class="r-acts">' +
       (n === 1 && g.ports[0].url ? a("open", ICON_OPEN, "", "Open " + g.ports[0].url) : "") + (g.can_stop ? a("stop", "Stop", "danger") : "") + "</span></div>";
     if (open && n > 1) h += '<div class="sub-ports">' + g.ports.map((p) => '<button type="button" class="pchip" data-act="openport" data-i="' + idx + '" data-port="' + p.port + '"' + (p.url ? "" : " disabled") + ">:" + p.port + (p.address && p.address !== "127.0.0.1" ? " " + esc(p.address) : "") + "</button>").join("") + "</div>";
     return h;
@@ -181,13 +207,21 @@ function rowHtml(r, idx) {
   if (r.kind === "ai") {
     const s = r.srv, loaded = (s.models || []).filter((m) => m.loaded).map((m) => m.name);
     const sub = [":" + s.port, (s.models || []).length + " models", loaded.length ? "loaded: " + loaded.slice(0, 2).join(", ") : "", s.memory_label || ""].filter(Boolean).join(" · ");
-    return '<div class="row' + sel + '" role="option" data-i="' + idx + '"><span class="dot ai"></span><span class="r-main"><span class="r-name">' + esc(s.name) + '</span><span class="r-sub">' + esc(sub) + '</span></span><span class="r-acts">' + a("open", ICON_OPEN, "", "Open " + s.url) + "</span></div>";
+    return '<div class="row" role="option" data-i="' + idx + '"><span class="dot ai"></span><span class="r-main"><span class="r-name">' + esc(s.name) + '</span><span class="r-sub">' + esc(sub) + '</span></span><span class="r-acts">' + a("open", ICON_OPEN, "", "Open " + s.url) + "</span></div>";
   }
   const where = [...new Set(r.list.map((x) => x.item_name || (x.cwd || "").split("/").pop()).filter(Boolean))];
   const sub = r.list.length + (r.list.length === 1 ? " session" : " sessions") + (where.length ? " · " + where.slice(0, 3).join(", ") : "");
-  return '<div class="row' + sel + '" role="option" data-i="' + idx + '"><span class="dot ai"></span><span class="r-main"><span class="r-name">' + esc(r.name) + '</span><span class="r-sub">' + esc(sub) + "</span></span></div>";
+  return '<div class="row" role="option" data-i="' + idx + '"><span class="dot ai"></span><span class="r-main"><span class="r-name">' + esc(r.name) + '</span><span class="r-sub">' + esc(sub) + "</span></span></div>";
 }
 
+// Keep focus and scroll position on unchanged controls across background polls.
+const lastHtml = new WeakMap();
+function updateHtml(el, html) {
+  if (lastHtml.get(el) === html) return;
+  el.innerHTML = html;
+  lastHtml.set(el, html);
+  fit();
+}
 function renderAi() {
   const el = $("#aiStrip");
   const servers = Q.ai.servers.filter((s) => s.running);
@@ -203,7 +237,7 @@ function renderAi() {
     const names = [...new Set(agents.map((a) => a.name || a.key))];
     h += '<span class="aichip" title="' + esc(names.join(", ")) + '"><span class="dot ai"></span>' + agents.length + (agents.length === 1 ? " agent" : " agents") + ' <span class="m">' + esc(names.slice(0, 2).join(", ")) + "</span></span>";
   }
-  el.innerHTML = h;
+  updateHtml(el, h);
   el.hidden = false;
 }
 
@@ -222,34 +256,46 @@ function emptySetupHtml() {
 const QP_TABS = [["all", "All"], ["run", "Running"], ["perf", "Perf"], ["proj", "Projects"], ["port", "Ports"]];
 const SEC_TAB = { "Running now": "run", "Quick start": "proj", "Ports": "port" };
 const SEC_ICO = { "Running now": "play-circle", "Quick start": "folder-default", "Ports": "globe-network", "AI models & agents": "server" };
-function renderTabs(sections) {
-  const n = (t) => { const s = sections.find((x) => SEC_TAB[x.title] === t); return s ? s.rows.length + (s.more || 0) : 0; };
-  const perfN = (Q.perf && Q.perf.servers) ? Q.perf.servers.length : 0;
-  $("#tabs").innerHTML = QP_TABS.map((t) => {
-    const count = t[0] === "perf" ? perfN : (t[0] === "all" ? 0 : n(t[0]));
-    const live = (t[0] === "run" && n("run")) || (t[0] === "perf" && perfN);
-    return '<button type="button" role="tab" class="qt" data-tab="' + t[0] + '" aria-selected="' + (Q.tab === t[0]) + '">' + t[1] +
-      (t[0] === "all" ? "" : ' <span class="qt-n' + (live ? " live" : "") + '">' + count + "</span>") + "</button>";
-  }).join("");
+$("#tabs").innerHTML = QP_TABS.map(([key, label]) =>
+  '<button type="button" role="tab" class="qt" data-tab="' + key + '" aria-selected="' + (Q.tab === key) + '">' + label +
+  (key === "all" ? "" : ' <span class="qt-n">–</span>') + "</button>").join("");
+
+function tabCount(key, count) {
+  const el = $('#tabs [data-tab="' + key + '"] .qt-n');
+  if (el.textContent === String(count)) return;
+  el.textContent = count;
+  el.classList.toggle("live", count > 0 && (key === "run" || key === "perf"));
 }
-function perfBlock() {
-  if (Q.q || typeof perfCardHtml !== "function") return "";
-  if (Q.tab !== "all" && Q.tab !== "perf") return "";
-  return perfCardHtml(Q.perf || { empty: true, servers: [], aggregate: {} }, "compact");
+function renderPerf(updated = false) {
+  const summary = $("#perfSummary"), detail = $("#perfDetail");
+  if (updated) tabCount("perf", Q.perf ? Q.perf.servers.length : "–");
+  const target = Q.tab === "perf" ? detail : Q.tab === "all" && !Q.q && hasFolders() ? summary : null;
+  if (!updated && target && !target.hidden) return;
+  summary.hidden = target !== summary;
+  detail.hidden = target !== detail;
+  if (!target) return;
+  if (Q.perfError) updateHtml(target, "Performance unavailable. Refresh to retry.");
+  else if (target === summary) updateHtml(summary, perfSummaryHtml(Q.perf));
+  else updateHtml(detail, Q.perf ? perfCardHtml(Q.perf, "compact") : "Loading performance…");
 }
 function render() {
-  renderAi();
+  renderPerf();
+  renderRows();
+  fit();
+}
+function renderRows() {
+  if (!Q.ready) return;
   const allSections = buildRows();
-  renderTabs(allSections);
-  if (Q.tab === "perf") {
-    Q.rows = [];
-    $("#list").innerHTML = perfBlock();
-    fit();
-    return;
+  for (const s of allSections) {
+    const key = SEC_TAB[s.title];
+    if (key) tabCount(key, s.rows.length + (s.more || 0));
   }
-  const sections = Q.tab === "all" ? allSections : allSections.filter((s) => SEC_TAB[s.title] === Q.tab || !SEC_TAB[s.title]);
   Q.rows = [];
-  let h = Q.tab === "all" && !isFreshSetup() ? perfBlock() : "";
+  const results = $("#results");
+  results.hidden = Q.tab === "perf";
+  if (results.hidden) return;
+  const sections = Q.tab === "all" ? allSections : allSections.filter((s) => SEC_TAB[s.title] === Q.tab || !SEC_TAB[s.title]);
+  let h = "";
   if (isFreshSetup()) {
     h = emptySetupHtml();
     const ports = sections.find((s) => s.title === "Ports");
@@ -269,26 +315,34 @@ function render() {
     if (!Q.rows.length && Q.q) h = '<div class="empty">No match for “' + esc(Q.q) + '”.</div>';
   }
   if (Q.sel >= Q.rows.length) Q.sel = Math.max(0, Q.rows.length - 1);
-  $("#list").innerHTML = h;
-  // Re-apply selection (rowHtml used Q.sel before clamping).
-  document.querySelectorAll(".row").forEach((el) => el.classList.toggle("sel", Number(el.dataset.i) === Q.sel));
-  fit();
+  updateHtml(results, h);
+  highlightSelection();
 }
 
 // Tell the panel how tall we are (auto-height, capped at 600 by CSS and by the helper).
-let lastH = 0;
+let lastH = 0, fitting = false;
 function fit() {
+  if (!NATIVE || fitting) return;
+  fitting = true;
   requestAnimationFrame(() => {
-    const h = Math.min(600, Math.ceil($("#qp").scrollHeight));
+    fitting = false;
+    const h = Math.min(600, Math.ceil($("#qp").getBoundingClientRect().height));
     if (h !== lastH) { lastH = h; native("height", { value: h }); }
   });
 }
 
+function highlightSelection() {
+  const old = $(".row.sel"), el = $('.row[data-i="' + Q.sel + '"]');
+  if (el !== old) {
+    if (old) { old.classList.remove("sel"); old.setAttribute("aria-selected", "false"); }
+    if (el) { el.classList.add("sel"); el.setAttribute("aria-selected", "true"); }
+  }
+  return el;
+}
 function select(i) {
   if (!Q.rows.length) return;
   Q.sel = (i + Q.rows.length) % Q.rows.length;
-  document.querySelectorAll(".row").forEach((el) => el.classList.toggle("sel", Number(el.dataset.i) === Q.sel));
-  const el = document.querySelector('.row[data-i="' + Q.sel + '"]');
+  const el = highlightSelection();
   if (el) el.scrollIntoView({ block: "nearest" });
 }
 
@@ -369,7 +423,29 @@ function killAll() {
 }
 
 // ------------------------------------------------------------------ events
-$("#q").addEventListener("input", (e) => { Q.q = e.target.value; Q.sel = 0; render(); });
+function showTab(tab) {
+  Q.tab = tab;
+  try { localStorage.setItem("slothmore.qpTab", tab); } catch (_) {}
+  document.querySelectorAll("#tabs [data-tab]").forEach((el) => el.setAttribute("aria-selected", el.dataset.tab === tab));
+  if (tab === "perf") { Q.q = ""; $("#q").value = ""; }
+  Q.sel = 0;
+  $("#list").scrollTop = 0;
+  render();
+}
+$("#tabs").addEventListener("click", (e) => {
+  const t = e.target.closest("[data-tab]");
+  if (t) showTab(t.dataset.tab);
+});
+$("#perfSummary").addEventListener("click", () => {
+  showTab("perf");
+  $('#tabs [data-tab="perf"]').focus();
+});
+$("#q").addEventListener("input", (e) => {
+  Q.q = e.target.value;
+  if (Q.tab === "perf") return showTab("all");
+  Q.sel = 0;
+  render();
+});
 $("#list").addEventListener("click", (e) => {
   const add = e.target.closest("[data-add]");
   if (add) { e.stopPropagation(); return addFolder(add.dataset.add); }
@@ -404,7 +480,7 @@ document.addEventListener("keydown", (e) => {
   if (Q.confirm) return;  // the confirm box owns Enter/Tab while open
   if (e.key === "ArrowDown") { e.preventDefault(); return select(Q.sel + 1); }
   if (e.key === "ArrowUp") { e.preventDefault(); return select(Q.sel - 1); }
-  if (e.key === "Enter") { e.preventDefault(); return primary(Q.rows[Q.sel]); }
+  if (e.key === "Enter" && !e.target.closest("button")) { e.preventDefault(); return primary(Q.rows[Q.sel]); }
   if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && Q.rows[Q.sel] && Q.rows[Q.sel].kind === "port" && e.target.id === "q" && !Q.q) {
     Q.open[Q.rows[Q.sel].g.key] = e.key === "ArrowRight"; return render();
   }
@@ -413,20 +489,12 @@ document.addEventListener("keydown", (e) => {
 // Called by the menu bar helper each time the panel is shown.
 window.slothmoreShown = function () { $("#q").focus(); $("#q").select(); refresh(); };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
-setInterval(() => { if (!document.hidden && !Q.confirm) refresh(); }, 4000);
+let fullTick = false;
 setInterval(() => {
-  if (document.hidden || Q.confirm || Q.q) return;
-  if (Q.tab !== "all" && Q.tab !== "perf") return;
-  api("/api/perf").then((pf) => { if (pf.ok) { Q.perf = pf.data; render(); } });
+  if (document.hidden || Q.confirm) return;
+  if (fullTick) refresh();
+  else if (!Q.q && (Q.tab === "all" || Q.tab === "perf")) refreshPerf();
+  fullTick = !fullTick;
 }, 2000);
 $("#q").focus();
 refresh();
-
-document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-tab]");
-  if (!t || !t.closest("#tabs")) return;
-  Q.tab = t.dataset.tab;
-  try { localStorage.setItem("slothmore.qpTab", Q.tab); } catch (_) {}
-  Q.sel = 0;
-  render();
-});

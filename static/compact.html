@@ -20,7 +20,11 @@
   </header>
   <nav class="qp-tabs" id="tabs" role="tablist" aria-label="Show"></nav>
   <div class="qp-status" id="status" role="status" hidden></div>
-  <main class="qp-body" id="list" role="listbox" aria-label="Results"></main>
+  <main class="qp-body" id="list">
+    <button type="button" id="perfSummary" title="Show performance details" hidden></button>
+    <div id="perfDetail" hidden></div>
+    <div id="results" role="listbox" aria-label="Results"></div>
+  </main>
   <div class="qp-confirm" id="confirm" hidden>
     <p id="confirmText"></p>
     <div class="qp-confirm-btns">

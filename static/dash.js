@@ -32,9 +32,18 @@ function go(view, tab) {
   applyView();
 }
 
+$("#q").oninput = (e) => {
+  S.q = e.target.value.trim();
+  if (D.view === "projects") renderProjects();
+  else if (S.q) go("projects");
+};
+
 function applyView() {
   const v = VIEWS[D.view], tab = curTab();
   document.querySelectorAll(".side-item").forEach((b) => b.setAttribute("aria-current", b.dataset.view === D.view ? "page" : "false"));
+  if (matchMedia("(max-width:760px)").matches) {
+    $('.side-item[aria-current="page"]').scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
   document.querySelectorAll("section.view").forEach((s) => { s.hidden = s.dataset.view !== D.view; });
   $("#viewTitle").textContent = v.title;
   $("#viewSub").textContent = v.sub;
@@ -50,7 +59,7 @@ function applyView() {
   const portsOpen = D.view === "ports";
   if (Ports.open !== portsOpen) { Ports.open = portsOpen; resetPortsTimer(); if (portsOpen) loadPorts(); }
   Ports.scope = portsOpen ? tab : "all";
-  renderPorts();
+  if (Ports.open || !$("#portsPanel").hidden) renderPorts();
   const aiOpen = D.view === "models";
   if (AI.open !== aiOpen) { AI.open = aiOpen; if (aiOpen) pollAI(true); }
   const aiPanel = $("#aiPanel");
@@ -59,7 +68,7 @@ function applyView() {
   if (D.view === "overview") loadOverview();
   if (D.view === "settings") loadSettingsView();
   if (D.view === "performance") watchPerf(); else stopPerf();
-  dashCounts();
+  render();
 }
 
 // Hooks into app.js navigation helpers so the palette, cards and notices land on the right section.
@@ -97,12 +106,11 @@ function dashCounts() {
   set("sideCountRunning", running, running > 0);
   set("sideCountPerf", running, running > 0);
   set("sideCountGroups", (S.groups || []).length);
-  if (AI.data) { const n = (AI.data.servers || []).filter((s) => s.running).length; set("sideCountModels", n, n > 0); }
   if (D.view === "overview") renderOverview();
 }
 
 const _render = render;
-render = function () { _render(); dashCounts(); };
+render = function () { _render(D.view); dashCounts(); };
 
 // -------------------------------------------------------------- live performance
 let perfTimer = null;
@@ -153,11 +161,10 @@ async function loadOverview() {
 setInterval(() => { if (D.view === "overview" && document.visibilityState === "visible") loadOverview(); }, 5000);
 
 function statCard(icon, label, value, sub, opts) {
-  opts = opts || {};
-  return '<div class="stat' + (opts.live ? " live" : "") + '"' + (opts.go ? ' data-go="' + opts.go + '" role="button" tabindex="0"' : "") + ">" +
-    '<div class="stat-top"><span class="stat-ico">' + ico(icon, 16) + '</span><span class="stat-label">' + esc(label) + "</span></div>" +
-    '<div class="stat-value">' + esc(String(value)) + "</div>" +
-    '<div class="stat-sub">' + sub + "</div></div>";
+  return '<button type="button" class="stat' + (opts.live ? " live" : "") + '" data-go="' + opts.go + '">' +
+    '<span class="stat-top"><span class="stat-ico">' + ico(icon, 16) + '</span><span class="stat-label">' + esc(label) + "</span></span>" +
+    '<span class="stat-value">' + esc(String(value)) + "</span>" +
+    '<span class="stat-sub">' + sub + "</span></button>";
 }
 
 function trendChip(week, prev) {
@@ -219,25 +226,45 @@ function runningCard() {
     '<button type="button" class="btn xs" data-stop="' + esc(i.id) + '" aria-label="Stop ' + esc(i.name) + '">Stop</button></div>').join("") + "</div>";
 }
 
-function renderOverview() {
-  const ov = D.ov;
+// Avoid replacing focused controls and resetting scrolled tables on an unchanged poll.
+const overviewHtml = new Map();
+function updateOverview(id, html) {
+  if (overviewHtml.get(id) === html) return;
+  document.getElementById(id).innerHTML = html;
+  overviewHtml.set(id, html);
+}
+function renderSummary() {
   const running = S.items.filter((i) => i.running).length;
   const startable = S.items.filter((i) => i.startable).length;
   const listed = typeof listedCount === "function" ? listedCount() : S.items.length;
   const ports = Ports.data ? (Ports.data.ports || []) : null;
   const ours = ports ? ports.filter((p) => p.ours || p.item_name).length : 0;
-  $("#ovStats").innerHTML =
+  updateOverview("ovStats",
     statCard("folder-default", "Projects", listed, esc(startable + " ready to start"), { go: "projects" }) +
     statCard("play-circle", "Running now", running, running ? esc("of " + listed + " projects") : "Nothing running", { live: running > 0, go: "running" }) +
     statCard("globe-network", "Ports in use", ports ? ports.length : "–", ports ? esc(ours + " from your projects") : "Checking…", { go: "ports" }) +
-    statCard("folder-open", "Folders watched", S.watch.length, esc(S.pinned + " pinned"), { go: "projects" });
-  $("#ovRunning").innerHTML = runningCard();
+    statCard("folder-open", "Folders watched", S.watch.length, esc(S.pinned + " pinned"), { go: "projects" }));
+  updateOverview("ovRunning", runningCard());
+}
+
+const chartKeys = new Map();
+function renderOverview() {
+  if (D.view !== "overview") return;
+  const ov = D.ov, summary = curTab() === "summary";
+  if (summary) renderSummary();
   if (!ov) return;
   const a = ov.activity;
-  $("#ovChart").innerHTML = chartHtml(a.days, "Runs per day").replace("</h2>", "</h2>" + '<span class="ov-week">' + a.week + " this week " + trendChip(a.week, a.prev_week) + "</span>");
-  $("#ovChartAll").innerHTML = chartHtml(a.days, "Activity");
-  $("#ovRecent").innerHTML = '<div class="panel-head"><h2>Recent runs</h2><button type="button" class="btn xs ghost" data-go="overview" data-go-tab="activity">View all</button></div>' + recentTable(ov.recent, 6);
-  $("#ovRecentAll").innerHTML = '<div class="panel-head"><h2>All recent runs</h2><span class="panel-meta">From stored run history (last ' + a.keep_per_project + " runs per project)</span></div>" + recentTable(ov.recent, 60);
+  const chart = summary ? $("#ovChart") : $("#ovChartAll");
+  const key = JSON.stringify(a);
+  if (chartKeys.get(chart) !== key) {
+    chart.innerHTML = summary ? chartHtml(a.days, "Runs per day").replace("</h2>", "</h2>" + '<span class="ov-week">' + a.week + " this week " + trendChip(a.week, a.prev_week) + "</span>") : chartHtml(a.days, "Activity");
+    chartKeys.set(chart, key);
+  }
+  if (summary) {
+    updateOverview("ovRecent", '<div class="panel-head"><h2>Recent runs</h2><button type="button" class="btn xs ghost" data-go="overview" data-go-tab="activity">View all</button></div>' + recentTable(ov.recent, 6));
+  } else {
+    updateOverview("ovRecentAll", '<div class="panel-head"><h2>All recent runs</h2><span class="panel-meta">From stored run history (last ' + a.keep_per_project + " runs per project)</span></div>" + recentTable(ov.recent, 60));
+  }
 }
 
 // -------------------------------------------------------------- settings
