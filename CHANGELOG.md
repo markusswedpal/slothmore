@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.10 (2026-12-18)
+
+### Changed
+- **Menu bar performance.** On the **All** tab, the performance card is now one compact row: CPU with a short sparkline, memory and the Healthy / Busy / Caution pill. Click it, or select **Perf**, to see the per-server details, which now live only on the **Perf** tab. If performance can't be loaded, the row says so instead of showing old numbers.
+- **Menu bar actions stay visible.** Project actions load as soon as the project list arrives, without waiting for port and model discovery, and the tabs, rows and footer no longer get rebuilt on every poll, so focus and scroll position stay put. The footer wraps and, in narrow panels, drops keyboard hints and icons so the buttons stay on screen. Pressing Enter on a focused button activates that button. Lighter muted text, a visible keyboard focus outline, and tabs that scroll sideways.
+- **Dashboard refreshes.** Only the section on screen is redrawn, and hidden tabs and background windows are skipped. Overview panels, charts and tables are only replaced when their content changes, so focus and scrolled tables are kept.
+- **Dashboard tabs.** Sections in the main area no longer shrink, so the tab row and panels keep their height instead of being squeezed.
+- **Search.** Typing in **Search projects** shows the filtered list in Projects, from any section.
+- **Narrow windows.** Below 760 px the sidebar becomes one row of sections that scrolls sideways, and the current section is scrolled into view. Chart tooltips on the first and last days stay inside the chart. Overview stat cards are real buttons and can be reached with the keyboard.
+
 ## 0.2.9 (2026-12-18)
 
 ### Changed
