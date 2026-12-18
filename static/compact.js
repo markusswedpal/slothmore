@@ -6,7 +6,7 @@ const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 const NATIVE = (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.slothmore) || null;
 // In the menu bar panel the window itself is transparent; the page draws the rounded dark card and its border (compact.css).
 if (NATIVE) document.documentElement.classList.add("in-panel");
-const Q = { tab: (function () { try { return localStorage.getItem("slothmore.qpTab") || "all"; } catch (_) { return "all"; } })(), items: [], watch: [], pinned: 0, ports: [], ai: { servers: [], agents: [] }, q: "", rows: [], sel: 0, open: {}, confirm: null, busy: false, timer: null, statusTimer: null };
+const Q = { tab: (function () { try { return localStorage.getItem("slothmore.qpTab") || "all"; } catch (_) { return "all"; } })(), items: [], watch: [], pinned: 0, ports: [], ai: { servers: [], agents: [] }, perf: null, q: "", rows: [], sel: 0, open: {}, confirm: null, busy: false, timer: null, statusTimer: null };
 
 // Messages to the menu bar helper (WKScriptMessageHandler "slothmore"). In a browser tab we fall back to plain web behaviour.
 function native(action, extra) {
@@ -69,7 +69,8 @@ function status(text, kind) {
 
 // ------------------------------------------------------------------ data
 async function refresh() {
-  const [it, po, ai] = await Promise.all([api("/api/items"), api("/api/ports"), api("/api/ai")]);
+  const [it, po, ai, pf] = await Promise.all([api("/api/items"), api("/api/ports"), api("/api/ai"), api("/api/perf")]);
+  Q.perf = pf.ok ? pf.data : Q.perf;
   if (it.status === 401) { status("Signed out. Run `slothmore open` in Terminal, then reopen the panel.", "err"); return; }
   if (!it.ok) { status(it.data.error || "Can't load projects.", "err"); return; }
   Q.items = it.data.items || [];
@@ -218,21 +219,37 @@ function emptySetupHtml() {
     "</div></div>";
 }
 
-const QP_TABS = [["all", "All"], ["run", "Running"], ["proj", "Projects"], ["port", "Ports"]];
+const QP_TABS = [["all", "All"], ["run", "Running"], ["perf", "Perf"], ["proj", "Projects"], ["port", "Ports"]];
 const SEC_TAB = { "Running now": "run", "Quick start": "proj", "Ports": "port" };
 const SEC_ICO = { "Running now": "play-circle", "Quick start": "folder-default", "Ports": "globe-network", "AI models & agents": "server" };
 function renderTabs(sections) {
   const n = (t) => { const s = sections.find((x) => SEC_TAB[x.title] === t); return s ? s.rows.length + (s.more || 0) : 0; };
-  $("#tabs").innerHTML = QP_TABS.map((t) => '<button type="button" role="tab" class="qt" data-tab="' + t[0] + '" aria-selected="' + (Q.tab === t[0]) + '">' + t[1] +
-    (t[0] === "all" ? "" : ' <span class="qt-n' + (t[0] === "run" && n("run") ? " live" : "") + '">' + n(t[0]) + "</span>") + "</button>").join("");
+  const perfN = (Q.perf && Q.perf.servers) ? Q.perf.servers.length : 0;
+  $("#tabs").innerHTML = QP_TABS.map((t) => {
+    const count = t[0] === "perf" ? perfN : (t[0] === "all" ? 0 : n(t[0]));
+    const live = (t[0] === "run" && n("run")) || (t[0] === "perf" && perfN);
+    return '<button type="button" role="tab" class="qt" data-tab="' + t[0] + '" aria-selected="' + (Q.tab === t[0]) + '">' + t[1] +
+      (t[0] === "all" ? "" : ' <span class="qt-n' + (live ? " live" : "") + '">' + count + "</span>") + "</button>";
+  }).join("");
+}
+function perfBlock() {
+  if (Q.q || typeof perfCardHtml !== "function") return "";
+  if (Q.tab !== "all" && Q.tab !== "perf") return "";
+  return perfCardHtml(Q.perf || { empty: true, servers: [], aggregate: {} }, "compact");
 }
 function render() {
   renderAi();
   const allSections = buildRows();
   renderTabs(allSections);
+  if (Q.tab === "perf") {
+    Q.rows = [];
+    $("#list").innerHTML = perfBlock();
+    fit();
+    return;
+  }
   const sections = Q.tab === "all" ? allSections : allSections.filter((s) => SEC_TAB[s.title] === Q.tab || !SEC_TAB[s.title]);
   Q.rows = [];
-  let h = "";
+  let h = Q.tab === "all" && !isFreshSetup() ? perfBlock() : "";
   if (isFreshSetup()) {
     h = emptySetupHtml();
     const ports = sections.find((s) => s.title === "Ports");
@@ -397,6 +414,11 @@ document.addEventListener("keydown", (e) => {
 window.slothmoreShown = function () { $("#q").focus(); $("#q").select(); refresh(); };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 setInterval(() => { if (!document.hidden && !Q.confirm) refresh(); }, 4000);
+setInterval(() => {
+  if (document.hidden || Q.confirm || Q.q) return;
+  if (Q.tab !== "all" && Q.tab !== "perf") return;
+  api("/api/perf").then((pf) => { if (pf.ok) { Q.perf = pf.data; render(); } });
+}, 2000);
 $("#q").focus();
 refresh();
 

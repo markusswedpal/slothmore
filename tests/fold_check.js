@@ -19,28 +19,39 @@ function load(stored) {
     'const esc = (s) => String(s).replace(/[&<>"\']/g, (c) => "&#" + c.charCodeAt(0) + ";");' +
     'const FOLDER = "<svg></svg>", PLAY = "<i-play>", STOP = "<i-stop>";' +
     "function render() { env.renders++; }\n" + icons + "\n" + statusSrc + src.slice(start, end) +
-    "\nreturn { FOLD, isCardCollapsed, isFolderCollapsed, toggleCard, toggleFolder, primaryActionHtml, collapsedCardHtml, foldBtn };");
+    "\nreturn { FOLD, isCardCollapsed, isFolderCollapsed, toggleCard, toggleFolder, setCardCollapsed, primaryActionHtml, collapsedCardHtml, foldBtn, clickTogglesCard };");
   return { api: fn(env.localStorage, env.document, env.CSS, env.S, env), store, env };
 }
 
-// defaults: nothing stored or garbage stored -> everything expanded
+// defaults: nothing stored or garbage stored -> cards collapsed, folder sections expanded
 for (const v of [undefined, "", "not json", "null", "[]", '{"cards":5}']) {
   const { api } = load(v);
-  assert.strictEqual(api.isCardCollapsed("x"), false, "default expanded for " + v);
+  assert.strictEqual(api.isCardCollapsed("x"), true, "default collapsed for " + v);
   assert.strictEqual(api.isFolderCollapsed("pinned"), false);
 }
 
-// toggles persist to localStorage and re-render
+// an explicit expand (0) persists; collapsing again drops back to the default
 const { api, store, env } = load(undefined);
-api.toggleCard("abc"); api.toggleFolder("watch:/p");
-assert.strictEqual(api.isCardCollapsed("abc"), true);
-assert.deepStrictEqual(JSON.parse(store["slothmore.collapsed"]), { cards: { abc: 1 }, folders: { "watch:/p": 1 } });
+api.toggleCard("abc");
+assert.strictEqual(api.isCardCollapsed("abc"), false);
+assert.deepStrictEqual(JSON.parse(store["slothmore.collapsed"]).cards, { abc: 0 });
+api.toggleFolder("watch:/p");
+assert.strictEqual(api.isFolderCollapsed("watch:/p"), true);
 assert.strictEqual(env.renders, 2);
 const again = load(store["slothmore.collapsed"]).api;   // survives a reload
-assert.strictEqual(again.isCardCollapsed("abc"), true);
+assert.strictEqual(again.isCardCollapsed("abc"), false);
+assert.strictEqual(again.isCardCollapsed("other"), true);
 assert.strictEqual(again.isFolderCollapsed("watch:/p"), true);
 api.toggleCard("abc");
+assert.strictEqual(api.isCardCollapsed("abc"), true);
 assert.deepStrictEqual(JSON.parse(store["slothmore.collapsed"]).cards, {});
+
+// older saves stored folded cards as 1; those stay collapsed, and a new card is collapsed too
+const legacy = load(JSON.stringify({ cards: { old: 1 }, folders: {} })).api;
+assert.strictEqual(legacy.isCardCollapsed("old"), true);
+assert.strictEqual(legacy.isCardCollapsed("new"), true);
+legacy.toggleCard("old");
+assert.strictEqual(legacy.isCardCollapsed("old"), false);
 
 // the folded card's one action
 const base = { id: "i1", name: "app", path: "/p/app", startable: true };
@@ -63,4 +74,27 @@ assert.match(stopped, /draggable="true"/);
 assert.match(stopped, /Stopped/);
 assert.match(api.collapsedCardHtml({ ...base, startable: false }, false), /Nothing to run/);
 assert.match(api.foldBtn("folder", "pinned", true, "Pinned"), /data-fold-folder="pinned" aria-expanded="true" aria-label="Collapse Pinned"/);
+
+// clicking the card surface toggles it; the start/stop button and other controls do not
+function el(tag, parent) {
+  const node = { tag, parent };
+  node.closest = (sel) => {
+    const tags = sel.split(",").map((s) => s.trim().split(/[.#[\s]/)[0]);
+    let n = node;
+    while (n) { if (tags.includes(n.tag)) return n; n = n.parent; }
+    return null;
+  };
+  return node;
+}
+const card = el("article", null);
+assert.strictEqual(api.clickTogglesCard(el("h3", card)), true);
+assert.strictEqual(api.clickTogglesCard(el("div", card)), true);
+assert.strictEqual(api.clickTogglesCard(el("span", card)), true);
+assert.strictEqual(api.clickTogglesCard(el("button", card)), false);
+assert.strictEqual(api.clickTogglesCard(el("a", card)), false);
+assert.strictEqual(api.clickTogglesCard(el("input", card)), false);
+assert.strictEqual(api.clickTogglesCard(el("select", card)), false);
+assert.strictEqual(api.clickTogglesCard(el("textarea", card)), false);
+assert.strictEqual(api.clickTogglesCard(el("label", card)), false);
+assert.strictEqual(api.clickTogglesCard(el("h3", null)), false);
 console.log("all fold checks passed");

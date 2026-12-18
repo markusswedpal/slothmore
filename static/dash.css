@@ -122,7 +122,7 @@ section.view{display:flex;flex-direction:column;gap:20px}
 #outputSlot #out{min-height:420px;max-height:calc(100vh - 300px)}
 #drop{padding:14px 16px}
 #drop .ico-wrap{width:36px;height:36px;border-radius:9px;border:1px solid var(--border-strong);display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
-.view[data-view="projects"] .grid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.view[data-view="projects"] .grid{grid-template-columns:minmax(0,1fr);gap:8px}
 #running{max-width:none;flex:1 1 auto}
 
 /* groups */

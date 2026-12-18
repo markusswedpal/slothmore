@@ -10,7 +10,7 @@ const OPEN = ico("external-link-square", 13);
 
 const RESTART_ICO = ico("refresh", 13);
 const S = { items: [], watch: [], pinned: 0, port: null, kind: "all", source: "all", q: "", sel: null,
-            es: null, esId: null, esSeq: 0, last: "", dragId: null, argsDraft: {}, pendingRender: false,
+            es: null, esId: null, esSeq: 0, last: "", dragId: null, cardDragged: false, argsDraft: {}, pendingRender: false,
             presetOpen: {}, envOpen: {}, envReveal: {}, envDraft: {}, envValues: {}, palIdx: 0, palItems: [],
             groups: [], settings: null, evSeq: -1, past: null, filter: "", histId: null, editGroup: null, groupOrder: [] };
 
@@ -200,10 +200,52 @@ function matchesKind(it) {
     default: return true;
   }
 }
-function visible(it) {
-  if (!matchesKind(it)) return false;
-  if (S.q) { const q = S.q.toLowerCase(); if (![it.name, it.folder, it.base_name, it.rel, it.path].some((v) => v && String(v).toLowerCase().includes(q))) return false; }
+// --- runnable-filter:start
+// Folders with a detected run command (including a picker or a missing tool) stay visible.
+// "No run command found" cards are hidden until the switch is on. A pin whose path is gone stays listed.
+const SHOW_IDLE_KEY = "slothmore.showNonRunnable";
+function loadShowNonRunnable() {
+  try { return localStorage.getItem(SHOW_IDLE_KEY) === "1"; } catch (_) { return false; }
+}
+let showNonRunnable = loadShowNonRunnable();
+function saveShowNonRunnable() {
+  try { localStorage.setItem(SHOW_IDLE_KEY, showNonRunnable ? "1" : "0"); } catch (_) {}
+}
+function hasRunCommand(it) {
+  if (!it || it.kind === "Missing" || it.running) return true;
+  if (it.detected === false) return false;
+  if (it.detected == null) {
+    const err = String(it.error || "");
+    if (err.indexOf("No run command found") === 0) return false;
+    if (err === "Don't know how to run this file type.") return false;
+  }
   return true;
+}
+function passesRunnableFilter(it, show) {
+  return !!show || hasRunCommand(it);
+}
+// --- runnable-filter:end
+function queryMatch(it) {
+  if (!S.q) return true;
+  const q = S.q.toLowerCase();
+  return [it.name, it.folder, it.base_name, it.rel, it.path].some((v) => v && String(v).toLowerCase().includes(q));
+}
+function visible(it) {
+  return matchesKind(it) && queryMatch(it) && passesRunnableFilter(it, showNonRunnable);
+}
+function listedCount() {
+  return S.items.filter((it) => passesRunnableFilter(it, showNonRunnable)).length;
+}
+function inCurrentSource(it) {
+  if (S.source === "pinned") return it.source === "pinned";
+  if (S.source !== "all") return it.source === "watch" && it.root === S.source;
+  return true;
+}
+function hiddenNonRunnableCount() {
+  return S.items.filter((it) => inCurrentSource(it) && matchesKind(it) && queryMatch(it) && !hasRunCommand(it)).length;
+}
+function hiddenHint(n) {
+  return n + (n === 1 ? " folder is hidden" : " folders are hidden") + " — no run command.";
 }
 
 function getArgs(it) {
@@ -266,8 +308,8 @@ function composeMeta(it) {
 }
 
 // ------------------------------------------------------------------ collapse / expand
-// Cards and watched-folder sections can be folded. State lives in localStorage so it survives reloads;
-// anything not listed is expanded (the default, so new cards show in full).
+// Cards start collapsed. localStorage remembers the ones you opened (0). Older saves stored
+// folded cards as 1, which still reads as collapsed. Watched-folder sections still start expanded.
 const FOLD_KEY = "slothmore.collapsed";
 const FOLD = (() => {
   try {
@@ -277,9 +319,12 @@ const FOLD = (() => {
 })();
 let foldFlash = null;   // id or folder key that was just toggled, for the one-shot reveal animation
 function saveFold() { try { localStorage.setItem(FOLD_KEY, JSON.stringify(FOLD)); } catch (_) {} }
-function isCardCollapsed(id) { return !!FOLD.cards[id]; }
+function isCardCollapsed(id) {
+  const v = FOLD.cards[id];
+  return v !== 0 && v !== false;
+}
 function isFolderCollapsed(key) { return !!FOLD.folders[key]; }
-function setCardCollapsed(id, on) { if (on) FOLD.cards[id] = 1; else delete FOLD.cards[id]; }
+function setCardCollapsed(id, on) { if (on) delete FOLD.cards[id]; else FOLD.cards[id] = 0; }
 function setFolderCollapsed(key, on) { if (on) FOLD.folders[key] = 1; else delete FOLD.folders[key]; }
 function toggleCard(id) { setCardCollapsed(id, !isCardCollapsed(id)); foldFlash = "card:" + id; saveFold(); render(); focusFold('[data-fold-card="' + CSS.escape(id) + '"]'); }
 function toggleFolder(key) { setFolderCollapsed(key, !isFolderCollapsed(key)); foldFlash = "folder:" + key; saveFold(); render(); focusFold('[data-fold-folder="' + CSS.escape(key) + '"]'); }
@@ -292,9 +337,18 @@ function foldAllLabel() {
   return (ids.length ? ids.every(isCardCollapsed) : anyFolded()) ? "Expand all" : "Collapse all";
 }
 function foldAll() {
-  if (foldAllLabel() === "Expand all") { FOLD.cards = {}; FOLD.folders = {}; }
-  else visibleCardIds().forEach((id) => setCardCollapsed(id, true));
+  if (foldAllLabel() === "Expand all") {
+    visibleCardIds().forEach((id) => setCardCollapsed(id, false));
+    FOLD.folders = {};
+  } else visibleCardIds().forEach((id) => setCardCollapsed(id, true));
   foldFlash = null; saveFold(); render();
+}
+// A click on the card surface expands or collapses it. Buttons, links and fields keep their own action.
+function clickTogglesCard(el) {
+  if (!el || typeof el.closest !== "function") return false;
+  if (!el.closest("article.card")) return false;
+  if (el.closest("button, a, input, select, textarea, label")) return false;
+  return true;
 }
 const CHEVRON = ico("chevron-down", 13).replace('class="ico"', 'class="ico chev-ico"');
 function foldBtn(kind, key, open, label) {
@@ -492,14 +546,30 @@ function watchGrids(its) {
   return html;
 }
 
+function syncIdleToggle() {
+  const btn = $("#showIdle");
+  if (!btn) return;
+  const n = hiddenNonRunnableCount();
+  const text = $("#showIdleText");
+  const count = $("#showIdleCount");
+  btn.setAttribute("aria-pressed", showNonRunnable ? "true" : "false");
+  if (text) text.textContent = showNonRunnable ? "Showing folders with no run command" : "Show folders with no run command";
+  if (count) {
+    count.hidden = n === 0;
+    count.textContent = showNonRunnable ? String(n) : (n === 1 ? "1 hidden" : n + " hidden");
+  }
+}
+
 function render() {
   // sidebar
-  const total = S.items.length;
+  const total = listedCount();
   let nav = '<li><button type="button" data-src="all" aria-current="' + (S.source === "all") + '"><span>Everything</span><span class="count">' + total + '</span></button></li>';
   S.watch.forEach((w) => {
-    nav += '<li><button type="button" data-src="' + esc(w.path) + '" aria-current="' + (S.source === w.path) + '"><span><span>' + esc(w.name) + '</span><span class="sub">Watching all subfolders</span></span><span class="count">' + w.count + '</span></button></li>';
+    const wc = S.items.filter((i) => i.source === "watch" && i.root === w.path && passesRunnableFilter(i, showNonRunnable)).length;
+    nav += '<li><button type="button" data-src="' + esc(w.path) + '" aria-current="' + (S.source === w.path) + '"><span><span>' + esc(w.name) + '</span><span class="sub">Watching all subfolders</span></span><span class="count">' + wc + '</span></button></li>';
   });
-  nav += '<li><button type="button" data-src="pinned" aria-current="' + (S.source === "pinned") + '"><span><span>Pinned</span><span class="sub">Handpicked</span></span><span class="count">' + S.pinned + '</span></button></li>';
+  const pinnedListed = S.items.filter((i) => i.source === "pinned" && passesRunnableFilter(i, showNonRunnable)).length;
+  nav += '<li><button type="button" data-src="pinned" aria-current="' + (S.source === "pinned") + '"><span><span>Pinned</span><span class="sub">Handpicked</span></span><span class="count">' + pinnedListed + '</span></button></li>';
   $("#nav").innerHTML = nav;
   $("#serverInfo").textContent = "127.0.0.1:" + S.port + " · local only";
   $("#groupNav").innerHTML = S.groups.length ? S.groups.map((g) => {
@@ -528,17 +598,20 @@ function render() {
     S.pendingRender = false;
     let html = "";
     const pinned = S.items.filter((i) => i.source === "pinned" && visible(i));
+    const pinnedHidden = S.items.filter((i) => i.source === "pinned" && matchesKind(i) && queryMatch(i) && !hasRunCommand(i)).length;
     if ((S.source === "all" || S.source === "pinned") && (S.pinned > 0 || S.source === "pinned")) {
       const pOpen = !isFolderCollapsed("pinned");
+      const pinnedEmpty = pinnedHidden && !showNonRunnable ? hiddenHint(pinnedHidden) : "Nothing pinned yet. Drop a folder or script above.";
       html += '<section class="group' + (pOpen ? "" : " folded") + (foldFlash === "folder:pinned" ? " fold-flash" : "") + '" aria-label="Pinned"><div class="head">' +
         foldBtn("folder", "pinned", pOpen, "Pinned") + "<h2>Pinned</h2>" + folderCounts(pinned) +
         (pOpen ? '<span class="hint">Handpicked · drag to reorder</span>' : "") + "</div>" +
         (!pOpen ? "" : '<div class="group-body">' + (pinned.length ? '<div class="grid" id="pinGrid">' + pinned.map((i) => cardHtml(i, true)).join("") + "</div>"
-                       : '<p class="hint">Nothing pinned yet. Drop a folder or script above.</p>') + "</div>") + "</section>";
+                       : '<p class="hint">' + esc(pinnedEmpty) + "</p>") + "</div>") + "</section>";
     }
     S.watch.forEach((w) => {
       if (!(S.source === "all" || S.source === w.path)) return;
       const its = S.items.filter((i) => i.source === "watch" && i.root === w.path && visible(i));
+      const hiddenHere = S.items.filter((i) => i.source === "watch" && i.root === w.path && matchesKind(i) && queryMatch(i) && !hasRunCommand(i)).length;
       const dsel = '<select data-watch-depth="' + esc(w.raw) + '" aria-label="Folder depth">' + [1, 2, 3, 4, 5, 6].map((n) => '<option value="' + n + '"' + (n === w.depth ? " selected" : "") + ">" + n + "</option>").join("") + "</select>";
       const opts = '<span class="watch-opts" title="How many folder levels to look into for projects">Depth ' + dsel + "</span>" +
         '<button type="button" class="pill-btn" data-watch-loose="' + esc(w.raw) + '" aria-pressed="' + (!!w.loose) + '" title="Show runnable files (.py, .sh, .js, .html) that sit directly in this folder">Loose files</button>';
@@ -547,7 +620,7 @@ function render() {
         foldBtn("folder", fkey, wOpen, w.name) + "<h2>" + esc(w.name) + "</h2>" + folderCounts(its) +
         (wOpen ? '<span class="mono">' + esc(w.path) + ' · subfolders</span>' + opts +
         '<button type="button" class="btn ghost" data-unwatch="' + esc(w.raw) + '" style="min-height:32px;padding:0 8px">Stop watching</button>' : '<span class="mono fold-path">' + esc(w.path) + "</span>") + "</div>" +
-        (!wOpen ? "" : '<div class="group-body">' + (!w.exists ? '<p class="hint">This folder no longer exists.</p>' : its.length ? watchGrids(its) : '<p class="hint">No matching subfolders.</p>') + "</div>") + "</section>";
+        (!wOpen ? "" : '<div class="group-body">' + (!w.exists ? '<p class="hint">This folder no longer exists.</p>' : its.length ? watchGrids(its) : '<p class="hint">' + esc(hiddenHere && !showNonRunnable ? hiddenHint(hiddenHere) : "No matching subfolders.") + "</p>") + "</div>") + "</section>";
     });
     if (!S.watch.length && !S.pinned) {
       html = '<div class="empty-state"><h2 style="font-size:18px">Nothing here yet</h2><p style="color:var(--muted)">Watch a folder to list all its subfolders, or drop folders and scripts onto this page to pin them.</p><button type="button" class="btn primary" data-open-add>Add a folder</button></div>';
@@ -557,6 +630,7 @@ function render() {
   }
   const fa = $("#foldAll");
   if (fa) { fa.textContent = foldAllLabel(); fa.hidden = !visibleCardIds().length && !anyFolded(); }
+  syncIdleToggle();
 
   // running list (running first, then stopped/finished from this session)
   const active = S.items.filter((i) => i.running);
@@ -675,14 +749,16 @@ function exitPast() {
   $("#past").classList.remove("show");
   termRender();
 }
-function select(id) {
+function select(id, opts) {
+  opts = opts || {};
   S.aiRun = null;
   if (S.past) { S.past = null; $("#past").classList.remove("show"); }
   S.sel = id;
   const it = selItem();
   if (it && it.has_run) openStream(id, it.run_seq);
   else { closeStream(); termReset(); const out = $("#out"); out.classList.add("empty"); out.textContent = it && it.startable ? "Not started yet. Press " + (it.web ? "Start" : "Run") + " on the card." : (it ? (it.error || "") : ""); }
-  render(); renderTermHeader();
+  if (!opts.silent) render();
+  renderTermHeader();
 }
 
 // ---------------------------------------------------------------- actions
@@ -781,9 +857,19 @@ document.addEventListener("click", async (e) => {
   if (t.dataset.foldCard) { toggleCard(t.dataset.foldCard); return; }
   if (t.dataset.foldFolder) { toggleFolder(t.dataset.foldFolder); return; }
   if (t.id === "foldAll") { foldAll(); return; }
-  // a click on the card header's empty space (not the title, which selects / renames, nor its buttons) folds the card
-  const head = e.target.closest("[data-fold-head]");
-  if (head && t === card && !e.target.closest("h3, .rename-input, .badge, .restart-pill")) { toggleCard(head.dataset.foldHead); return; }
+  if (t.id === "showIdle") {
+    showNonRunnable = !showNonRunnable;
+    saveShowNonRunnable();
+    render();
+    return;
+  }
+  // The card surface expands or collapses. Start, Stop, Install and run and other controls do not.
+  if (card && clickTogglesCard(e.target)) {
+    if (S.cardDragged) { S.cardDragged = false; return; }
+    if (S.sel !== card.dataset.id) select(card.dataset.id, { silent: true });
+    toggleCard(card.dataset.id);
+    return;
+  }
   if (t.dataset.src) { S.source = t.dataset.src; render(); return; }
   if (t.dataset.kind) { S.kind = t.dataset.kind; render(); return; }
   if (t.dataset.unwatch) { api("/api/unwatch", "POST", { path: t.dataset.unwatch }).then((r) => { applyListing(r.data); if (S.source !== "all" && S.source !== "pinned") { S.source = "all"; render(); } }); return; }
@@ -1018,7 +1104,7 @@ function fuzzyScore(q, text) {
 
 function renderPalette() {
   const q = ($("#paletteInput").value || "").trim();
-  const scored = S.items.map((it) => {
+  const scored = S.items.filter((it) => passesRunnableFilter(it, showNonRunnable)).map((it) => {
     const hay = [it.name, it.base_name || "", it.folder || "", it.rel || "", it.kind, it.path, it.cmd || ""].join(" ");
     const sc = fuzzyScore(q, hay);
     return { it, sc };
@@ -1428,7 +1514,7 @@ document.addEventListener("dragstart", (e) => {
   if (e.target.closest && e.target.closest("input, select, textarea, button, a")) { e.preventDefault(); return; }
   const c = e.target.closest && e.target.closest("#pinGrid article.card");
   if (!c) return;
-  S.dragId = c.dataset.id; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.dataset.id);
+  S.dragId = c.dataset.id; S.cardDragged = true; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.dataset.id);
 });
 document.addEventListener("dragover", (e) => {
   if (!S.dragId) return;
@@ -1448,7 +1534,11 @@ document.addEventListener("drop", async (e) => {
   const r = await api("/api/reorder", "POST", { ids });
   if (r.ok) applyListing(r.data);
 });
-document.addEventListener("dragend", () => { S.dragId = null; document.querySelectorAll("#pinGrid .over").forEach((x) => x.classList.remove("over")); });
+document.addEventListener("dragend", () => {
+  S.dragId = null;
+  document.querySelectorAll("#pinGrid .over").forEach((x) => x.classList.remove("over"));
+  if (S.cardDragged) setTimeout(() => { S.cardDragged = false; }, 80);
+});
 
 // ---------------------------------------------------------------- terminal tools: filter, copy, clear
 $("#termFilter").addEventListener("input", (e) => { S.filter = e.target.value; scheduleTerm(); });
