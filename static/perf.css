@@ -1,0 +1,69 @@
+/* Performance card. Near-black surface, white CPU trace, green for memory and for a healthy run. No italics. */
+.perf{
+  max-width:920px;display:flex;flex-direction:column;gap:14px;
+  padding:18px 18px 14px;border:1px solid var(--border);border-radius:14px;background:var(--surface,#141416);
+}
+.perf-head{display:flex;align-items:center;gap:10px}
+.perf-head h2{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.perf-count{font-family:var(--mono);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.perf-pill{
+  margin-left:auto;display:inline-flex;align-items:center;gap:6px;
+  padding:3px 10px 3px 8px;border-radius:999px;font-size:12px;font-weight:500;
+  border:1px solid var(--border-strong);color:var(--ink);
+}
+.perf-pill.healthy{background:rgba(61,220,132,.12);border-color:rgba(61,220,132,.35);color:var(--run,#3DDC84)}
+.perf-pill.busy{background:rgba(242,193,78,.12);border-color:rgba(242,193,78,.4);color:var(--amber,#F2C14E)}
+.perf-pill.caution{background:rgba(255,122,107,.12);border-color:rgba(255,122,107,.4);color:var(--danger,#FF7A6B)}
+.perf-dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:0 0 auto}
+.perf-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.perf-tile{
+  padding:14px 16px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--border);
+  display:flex;flex-direction:column;gap:4px;
+}
+.perf-k{font-size:12px;color:var(--muted);font-weight:500}
+.perf-vrow{display:flex;align-items:baseline;gap:6px;min-width:0}
+.perf-v{font-family:var(--mono);font-size:26px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.perf-of{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.perf-metric{display:flex;flex-direction:column;gap:6px}
+.perf-metric-top,.perf-srv-top{display:flex;align-items:center;gap:10px;min-width:0}
+.perf-metric-top > span:first-child{width:64px;flex:0 0 auto;font-size:12.5px;color:var(--muted)}
+.perf-track{
+  flex:1 1 auto;height:6px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;min-width:48px;
+}
+.perf-track > span{display:block;height:100%;border-radius:999px;background:#fff;width:0}
+.perf-track.mem > span{background:var(--run,#3DDC84)}
+.perf-num{font-family:var(--mono);font-size:12px;color:var(--ink);font-variant-numeric:tabular-nums;flex:0 0 auto;min-width:52px;text-align:right}
+.perf-svg{display:block;width:100%;height:42px}
+.perf-list{display:flex;flex-direction:column;gap:12px;padding-top:4px;border-top:1px solid var(--border)}
+.perf-srv{display:flex;flex-direction:column;gap:6px;padding-top:10px}
+.perf-srv:first-child{padding-top:8px}
+.perf-name{
+  border:0;background:transparent;padding:0;font:inherit;font-weight:500;color:var(--run,#3DDC84);
+  cursor:pointer;text-align:left;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.perf-name:hover{text-decoration:underline}
+.perf-port{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap}
+.perf-srv .perf-pill{margin-left:0}
+.perf-srv-top .perf-name{flex:1 1 auto}
+.perf-srv-meta{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.perf-foot{
+  display:flex;align-items:center;gap:8px;padding-top:8px;border-top:1px solid var(--border);
+  color:var(--muted);font-size:12.5px;
+}
+.perf-foot .ico{opacity:.7}
+.perf-empty-title{margin:4px 0 0;font-size:15px;font-weight:500}
+.perf-empty-sub{margin:0;color:var(--muted);font-size:13px;max-width:46ch}
+.perf-compact{max-width:none;padding:12px 12px 10px;gap:10px;border-radius:12px;background:#141416}
+.perf-compact .perf-v{font-size:20px}
+.perf-compact .perf-svg{height:32px}
+.perf-compact .perf-list{gap:8px}
+.perf-compact .perf-srv{padding-top:6px}
+.perf-compact .perf-name{cursor:default}
+.perf-compact .perf-name:hover{text-decoration:none}
+@media (max-width:640px){
+  .perf-tiles{grid-template-columns:1fr}
+  .perf-srv-top{flex-wrap:wrap}
+}
+@media (prefers-reduced-motion:reduce){
+  .perf-track > span{transition:none}
+}

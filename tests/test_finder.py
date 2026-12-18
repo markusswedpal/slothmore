@@ -229,7 +229,7 @@ class DashboardShellTests(unittest.TestCase):
         self.assertTrue((server.STATIC / "icons" / "doo" / "NOTES.md").is_file())
 
     def test_sidebar_sections_and_tabs(self):
-        for view in ("overview", "projects", "running", "groups", "ports", "models", "settings"):
+        for view in ("overview", "projects", "running", "performance", "groups", "ports", "models", "settings"):
             self.assertIn('data-view="%s"' % view, self.html)
         dash = (server.STATIC / "dash.js").read_text()
         for tab in ('"summary"', '"activity"', '"general"', '"notifications"'):

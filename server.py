@@ -3431,6 +3431,21 @@ def _ps_table():
     return table
 
 
+def _proc_cpu_rss(pid):
+    """(cpu_seconds, rss_bytes) from /proc/<pid>/stat. None when /proc isn't there (macOS) or the process is gone."""
+    try:
+        with open("/proc/%d/stat" % pid, "r", encoding="utf-8") as f:
+            stat = f.read()
+        fields = stat[stat.rfind(")") + 2:].split()
+        utime, stime = int(fields[11]), int(fields[12])
+        rss_pages = int(fields[21])
+        clk = os.sysconf("SC_CLK_TCK") or 100
+        page = os.sysconf("SC_PAGE_SIZE") or 4096
+        return (utime + stime) / float(clk), rss_pages * page
+    except (OSError, ValueError, IndexError, AttributeError):
+        return None
+
+
 def _tree_pids(root, table):
     kids = {}
     for pid, (ppid, _r, _c) in table.items():
@@ -3463,9 +3478,213 @@ def _sample_psutil(run):
     return {"cpu": round(cpu, 1), "rss": rss, "procs": len(procs), "source": "psutil", "at": round(time.time(), 2)}
 
 
+PERF_KEEP = 60          # samples kept per server and for the aggregate (about two minutes at 2s)
+PERF_SERIES = {}        # item id -> [{t, cpu, rss}, ...]
+PERF_AGG = []           # [{t, cpu, rss}, ...] summed across servers that are running
+PERF_LOCK = threading.Lock()
+_MEM_CACHE = {"at": 0.0, "n": None}
+
+
+def record_perf_sample(runs):
+    """Append one live point per running server, and one aggregate point. Drops servers that stopped."""
+    now = round(time.time(), 2)
+    with PERF_LOCK:
+        seen = set()
+        total_cpu, total_rss = 0.0, 0
+        for run in runs or []:
+            iid = getattr(run, "item_id", None)
+            if not iid:
+                continue
+            h = getattr(run, "health", None) or {}
+            try:
+                cpu = round(float(h.get("cpu") or 0), 1)
+            except (TypeError, ValueError):
+                cpu = 0.0
+            try:
+                rss = int(h.get("rss") or 0)
+            except (TypeError, ValueError):
+                rss = 0
+            seen.add(iid)
+            seq = PERF_SERIES.setdefault(iid, [])
+            seq.append({"t": now, "cpu": cpu, "rss": rss})
+            if len(seq) > PERF_KEEP:
+                del seq[:-PERF_KEEP]
+            total_cpu += cpu
+            total_rss += rss
+        for iid in list(PERF_SERIES):
+            if iid not in seen:
+                PERF_SERIES.pop(iid, None)
+        if seen:
+            PERF_AGG.append({"t": now, "cpu": round(total_cpu, 1), "rss": total_rss})
+            if len(PERF_AGG) > PERF_KEEP:
+                del PERF_AGG[:-PERF_KEEP]
+        else:
+            PERF_AGG.clear()
+
+
+def pressure_level(cpu, port_state, waiting=False):
+    """Healthy, busy, or caution from CPU and whether the process is actually serving."""
+    if waiting or port_state == "down":
+        return "caution"
+    try:
+        cpu = float(cpu or 0)
+    except (TypeError, ValueError):
+        cpu = 0.0
+    if cpu >= 80:
+        return "caution"
+    if cpu >= 45:
+        return "busy"
+    return "healthy"
+
+
+def _worst_pressure(levels):
+    rank = {"healthy": 0, "busy": 1, "caution": 2}
+    best = "healthy"
+    for level in levels:
+        if rank.get(level, 0) > rank.get(best, 0):
+            best = level
+    return best
+
+
+def machine_memory_bytes():
+    """Total RAM, or None when this machine won't say. Cached for half a minute."""
+    now = time.time()
+    if _MEM_CACHE["at"] and now - _MEM_CACHE["at"] < 30:
+        return _MEM_CACHE["n"]
+    n = None
+    if psutil is not None:
+        try:
+            n = int(psutil.virtual_memory().total) or None
+        except Exception:
+            n = None
+    if not n:
+        try:
+            with open("/proc/meminfo", "r", encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("MemTotal:"):
+                        n = int(line.split()[1]) * 1024
+                        break
+        except (OSError, ValueError, IndexError):
+            n = None
+    if not n:
+        try:
+            out = subprocess.run(["sysctl", "-n", "hw.memsize"], stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, timeout=2, check=False)
+            if out.returncode == 0:
+                n = int((out.stdout or b"").strip() or 0) or None
+        except (OSError, subprocess.SubprocessError, ValueError):
+            n = None
+    _MEM_CACHE.update(at=now, n=n)
+    return n
+
+
+def _port_state(run, now):
+    """listening, starting, down, or none. A web server with no port yet is still starting."""
+    port = getattr(run, "detected_port", None) or getattr(run, "port", None)
+    web = bool(getattr(run, "static", False) or getattr(run, "detected_web", False))
+    if not port:
+        return ("starting" if web else "none"), None
+    try:
+        port = int(port)
+    except (TypeError, ValueError):
+        return "none", None
+    cached = getattr(run, "_port_check", None)
+    if not cached or now - cached[0] > 2:
+        try:
+            open_ = port_in_use(port)
+        except Exception:
+            open_ = False
+        run._port_check = (now, open_)
+    else:
+        open_ = cached[1]
+    if open_:
+        return "listening", port
+    age = now - (getattr(run, "started_at", None) or now)
+    if age < 8:
+        return "starting", port
+    return "down", port
+
+
+def perf_snapshot():
+    """Live CPU, memory, uptime and the rolling sparkline for each server Slothmore is running."""
+    now = time.time()
+    runs = [r for r in list(RUNS.values()) if getattr(r, "alive", False)]
+    with PERF_LOCK:
+        if not runs:
+            PERF_SERIES.clear()
+            PERF_AGG.clear()
+            copied = {}
+            agg = []
+        else:
+            copied = {r.item_id: [dict(p) for p in PERF_SERIES.get(r.item_id, [])] for r in runs}
+            agg = [dict(p) for p in PERF_AGG]
+    if not runs:
+        return {
+            "empty": True, "interval": 2, "now": round(now, 2), "keep": PERF_KEEP,
+            "memory_total": machine_memory_bytes(),
+            "servers": [],
+            "aggregate": {"cpu": 0, "rss": 0, "procs": 0, "servers": 0, "pressure": "healthy",
+                          "uptime": 0, "history": []},
+        }
+    servers = []
+    total_cpu, total_rss, total_procs = 0.0, 0, 0
+    longest = 0.0
+    for run in runs:
+        h = getattr(run, "health", None) or {}
+        try:
+            cpu = round(float(h.get("cpu") or 0), 1)
+        except (TypeError, ValueError):
+            cpu = 0.0
+        try:
+            rss = int(h.get("rss") or 0)
+        except (TypeError, ValueError):
+            rss = 0
+        try:
+            procs = int(h.get("procs") or 0)
+        except (TypeError, ValueError):
+            procs = 0
+        try:
+            waiting = bool(run.prompt())
+        except Exception:
+            waiting = False
+        state, port = _port_state(run, now)
+        up = max(0.0, now - (getattr(run, "started_at", None) or now))
+        longest = max(longest, up)
+        level = pressure_level(cpu, state, waiting)
+        total_cpu += cpu
+        total_rss += rss
+        total_procs += procs
+        servers.append({
+            "id": run.item_id,
+            "name": getattr(run, "name", None) or run.item_id,
+            "cpu": cpu,
+            "rss": rss,
+            "procs": procs,
+            "uptime": round(up, 1),
+            "port": port,
+            "port_state": state,
+            "waiting": waiting,
+            "pressure": level,
+            "history": copied.get(run.item_id, []),
+        })
+    servers.sort(key=lambda s: (s["name"] or "").lower())
+    levels = [s["pressure"] for s in servers]
+    return {
+        "empty": False, "interval": 2, "now": round(now, 2), "keep": PERF_KEEP,
+        "memory_total": machine_memory_bytes(),
+        "servers": servers,
+        "aggregate": {
+            "cpu": round(total_cpu, 1), "rss": total_rss, "procs": total_procs,
+            "servers": len(servers), "pressure": _worst_pressure(levels),
+            "uptime": round(longest, 1), "history": agg,
+        },
+    }
+
+
 def sample_health():
     alive = [r for r in list(RUNS.values()) if r.alive and r.proc]
     if not alive:
+        record_perf_sample([])
         return
     table = None
     for run in alive:
@@ -3480,8 +3699,19 @@ def sample_health():
         pids = _tree_pids(run.proc.pid, table)
         if not pids:
             continue
-        rss = sum(table[p][1] for p in pids)
-        cpu_total = sum(table[p][2] for p in pids)
+        rss, cpu_total, proc_ok = 0, 0.0, False
+        for pid in pids:
+            got = _proc_cpu_rss(pid)
+            if got:
+                cpu_total += got[0]
+                rss += got[1]
+                proc_ok = True
+            elif pid in table:
+                rss += table[pid][1]
+                cpu_total += table[pid][2]
+        if not proc_ok and not rss and not cpu_total:
+            rss = sum(table[p][1] for p in pids if p in table)
+            cpu_total = sum(table[p][2] for p in pids if p in table)
         now = time.time()
         cpu = 0.0
         if run.cpu_prev:
@@ -3489,7 +3719,9 @@ def sample_health():
             if dt > 0:
                 cpu = max(0.0, (cpu_total - run.cpu_prev[1]) / dt * 100.0)
         run.cpu_prev = (now, cpu_total)
-        run.health = {"cpu": round(cpu, 1), "rss": rss, "procs": len(pids), "source": "ps", "at": round(now, 2)}
+        run.health = {"cpu": round(cpu, 1), "rss": rss, "procs": len(pids),
+                      "source": "proc" if proc_ok else "ps", "at": round(now, 2)}
+    record_perf_sample(alive)
 
 
 def port_in_use(port):
@@ -5083,6 +5315,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, overview_data())
             if u.path == "/api/ports":
                 return self._send(200, {"ports": list_listening_ports(own_port=self.server.server_address[1])})
+            if u.path == "/api/perf":
+                return self._send(200, perf_snapshot())
             if u.path == "/api/health":
                 return self._send(200, {"items": [
                     {"id": iid, "name": r.name, "pid": r.proc.pid if r.proc else None, "started_at": r.started_at,

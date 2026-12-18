@@ -12,6 +12,7 @@
 <meta name="theme-color" content="#0B0B0C">
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/dash.css">
+<link rel="stylesheet" href="/perf.css">
 </head>
 <body>
 <div class="app" id="app">
@@ -22,6 +23,7 @@
       <button type="button" class="side-item" data-view="overview"><span data-ico="grid-dashboard-01" data-size="18"></span><span class="si-name">Overview</span></button>
       <button type="button" class="side-item" data-view="projects"><span data-ico="folder-default" data-size="18"></span><span class="si-name">Projects</span><span class="si-count" id="sideCountProjects">–</span></button>
       <button type="button" class="side-item" data-view="running"><span data-ico="play-circle" data-size="18"></span><span class="si-name">Running</span><span class="si-count" id="sideCountRunning">0</span></button>
+      <button type="button" class="side-item" data-view="performance"><span data-ico="activity" data-size="18"></span><span class="si-name">Performance</span><span class="si-count" id="sideCountPerf">0</span></button>
       <button type="button" class="side-item" data-view="groups"><span data-ico="layer-three" data-size="18"></span><span class="si-name">Groups</span><span class="si-count" id="sideCountGroups">0</span></button>
       <p class="side-label">Machine</p>
       <button type="button" class="side-item" data-view="ports"><span data-ico="globe-network" data-size="18"></span><span class="si-name">Ports</span><span class="si-count" id="portsCount">–</span></button>
@@ -134,6 +136,11 @@
         <section id="running" aria-label="Running now"><h2 class="eyebrow">Running now and this session</h2><div id="runningList"></div></section>
       </div>
       <div class="run-pane" data-tab="output" id="outputSlot"></div>
+    </section>
+
+    <!-- Performance -->
+    <section class="view" data-view="performance" aria-label="Performance">
+      <div id="perfPanel" aria-live="polite"></div>
     </section>
 
     <!-- Groups -->
@@ -359,6 +366,7 @@
 <script src="/doo-icons.js"></script>
 <script src="/markdown.js"></script>
 <script src="/app.js"></script>
+<script src="/perf.js"></script>
 <script src="/dash.js"></script>
 </body>
 </html>

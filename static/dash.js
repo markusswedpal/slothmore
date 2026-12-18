@@ -7,6 +7,7 @@ const VIEWS = {
   overview: { title: "Overview", sub: "What Slothmore is running and what ran lately.", tabs: [["summary", "Summary"], ["activity", "Activity"]] },
   projects: { title: "Projects", sub: "Cards start collapsed. Click a card to expand it. Start and Run stay on the row.", tabs: null },
   running: { title: "Running", sub: "Everything Slothmore started in this session.", tabs: [["now", "Running now"], ["output", "Output"]] },
+  performance: { title: "Performance", sub: "CPU, memory and uptime for servers Slothmore is running.", tabs: null },
   groups: { title: "Groups", sub: "Start, stop or restart several projects together.", tabs: null },
   ports: { title: "Ports", sub: "Listening TCP ports on this machine.", tabs: [["all", "All ports"], ["ours", "Started by Slothmore"], ["web", "Web pages"]] },
   models: { title: "Models", sub: "Local model servers and coding agents. Detection only, on localhost.", tabs: [["servers", "Model servers"], ["agents", "Agents"]] },
@@ -57,6 +58,7 @@ function applyView() {
   renderAI();
   if (D.view === "overview") loadOverview();
   if (D.view === "settings") loadSettingsView();
+  if (D.view === "performance") watchPerf(); else stopPerf();
   dashCounts();
 }
 
@@ -78,6 +80,8 @@ document.addEventListener("click", (e) => {
   if (g) { go(g.dataset.go, g.dataset.goTab); return; }
   const hist = e.target.closest("[data-ov-history]");
   if (hist) { openHistory(hist.dataset.ovHistory); return; }
+  const perfItem = e.target.closest("[data-perf-item]");
+  if (perfItem) { revealItem(perfItem.dataset.perfItem); return; }
   // A row in Running now shows its output.
   if (D.view === "running" && curTab() === "now" && e.target.closest("[data-run-item]") && !e.target.closest("button, a")) {
     const r = e.target.closest("[data-run-item]");
@@ -91,6 +95,7 @@ function dashCounts() {
   const set = (id, v, live) => { const el = document.getElementById(id); if (el) { el.textContent = v; el.classList.toggle("live", !!live); } };
   set("sideCountProjects", typeof listedCount === "function" ? listedCount() : S.items.length);
   set("sideCountRunning", running, running > 0);
+  set("sideCountPerf", running, running > 0);
   set("sideCountGroups", (S.groups || []).length);
   if (AI.data) { const n = (AI.data.servers || []).filter((s) => s.running).length; set("sideCountModels", n, n > 0); }
   if (D.view === "overview") renderOverview();
@@ -98,6 +103,28 @@ function dashCounts() {
 
 const _render = render;
 render = function () { _render(); dashCounts(); };
+
+// -------------------------------------------------------------- live performance
+let perfTimer = null;
+function stopPerf() {
+  if (perfTimer) { clearInterval(perfTimer); perfTimer = null; }
+}
+async function loadPerf() {
+  const el = document.getElementById("perfPanel");
+  if (!el || typeof perfCardHtml !== "function") return;
+  const r = await api("/api/perf");
+  const data = r.ok ? r.data : { empty: true, servers: [], aggregate: { history: [], cpu: 0, rss: 0, pressure: "healthy", uptime: 0 } };
+  el.innerHTML = perfCardHtml(data, "full");
+  const n = (data.servers || []).length;
+  const badge = document.getElementById("sideCountPerf");
+  if (badge) { badge.textContent = n; badge.classList.toggle("live", n > 0); }
+}
+function watchPerf() {
+  stopPerf();
+  loadPerf();
+  perfTimer = setInterval(() => { if (D.view === "performance" && !document.hidden) loadPerf(); }, 2000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && D.view === "performance") loadPerf(); });
 const _renderPorts = renderPorts;
 renderPorts = function () {
   const scope = Ports.scope || "all";

@@ -346,6 +346,7 @@ The full window has a sidebar on the left and tabs along the top of each section
 - **Overview:** **Summary** shows stat cards (projects, running now, runs this week, failed runs), a 14-day runs chart, **Running now** and recent runs. **Activity** lists recent runs with their trigger, status, duration and port. The numbers come from run history, which keeps the last 25 runs per project, so very busy projects undercount older days.
 - **Projects:** watched folders and pins. Cards start collapsed (name, running status, and Stop, Install and run, Start or Run). Click a card to expand the command, args and the rest; click it again to collapse it. The button on the row does not expand or collapse the card. What you expand is remembered. **Show folders with no run command** reveals folders with nothing detected to run, and shows how many are hidden. **Expand all** / **Collapse all** sits beside it.
 - **Running:** what's running now, and the output panel.
+- **Performance:** CPU, memory and uptime for the servers Slothmore is running, with load bars and a short sparkline of the last two minutes. The same card, smaller, sits at the top of the menu bar panel (and on its **Perf** tab). Nothing is shown as running until a project is actually started. Samples come from `ps` (or `psutil` when it is installed) and stay on this machine.
 - **Groups**, **Ports** (all, Slothmore's own, web) and **Models** (local model servers and coding agents).
 - **Settings:** General, Notifications, Shortcuts and About.
 

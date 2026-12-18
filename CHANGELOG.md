@@ -6,6 +6,9 @@
 - **Runnable folders by default.** The Projects view hides folders with no detected run command (the cards that say "No run command found"). **Show folders with no run command**, next to the type filters, reveals them and shows how many are hidden. The switch is remembered in the browser and stays as you set it when the list refreshes. Folders with a picker or a missing tool stay visible. Pins whose path is gone stay visible so they can be removed.
 - **Cards start collapsed.** A project card opens as one row: the name (green when running), the status, and Stop, Install and run, Start or Run. Click the card to expand it, and click it again to collapse it. The row’s button does not toggle the card. Expanded cards are remembered. **Expand all** opens the cards on screen.
 
+### Added
+- **Performance.** The dashboard has a Performance section, and the menu bar panel has a compact card (also on the Perf tab), for servers Slothmore is running: CPU, memory, a load bar, a sparkline of the last two minutes, a Healthy / Busy / Caution pill, port state and uptime. Samples are taken on the server every two seconds (`GET /api/perf`). When nothing is running, the card says so.
+
 ## 0.2.8 (2026-12-05)
 
 ### Changed
